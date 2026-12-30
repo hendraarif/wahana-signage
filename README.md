@@ -3,12 +3,12 @@
 Sistem digital signage untuk jaringan dealer motor: server controller berbasis CakePHP 5, dashboard admin web, REST API player, player web/PWA yang kompatibel TV lama, dan wrapper Android TV/Google TV (Capacitor).
 
 - **Server Controller**: PHP 8.2+ & CakePHP 5.4
-- **Admin Dashboard**: monitoring live dealer, manajemen playlist Google Drive, konfigurasi perangkat (orientasi layar, OS, token), pengaturan API key.
+- **Admin Dashboard**: monitoring live dealer, manajemen playlist Google Drive, proses & upload video otomatis (download → kompres FFmpeg → upload Google Drive → playlist), konfigurasi perangkat (orientasi layar, OS, token), pengaturan API key & folder upload.
 - **REST API**: `/api/login`, `/api/sync`, `/api/heartbeat`, `/api/stream/{id}` (proxy video Google Drive, mendukung Range).
 - **Client 1 — Web/PWA** (`clients/web-vidaa/`, dilayani di `/player`): ES5-safe, cocok untuk Hisense VIDAA dan browser TV lama.
 - **Client 2 — Android TV/Google TV** (`clients/android-tv/`): wrapper Capacitor 7 (autostart saat boot, keep-awake, simpan video ke storage internal).
 
-> **Data sensitif tidak disertakan di repositori ini.** File `config/app_local.php`, `config/.env`, `config/seed/dealers.csv`, dan keystore Android sudah di-ignore (lihat `.gitignore`). Ganti semua kredensial placeholder sebelum digunakan di produksi.
+> **Data sensitif tidak disertakan di repositori ini.** File `config/app_local.php`, `config/.env`, `config/seed/dealers.csv`, `config/google-service-account.json`, dan keystore Android sudah di-ignore (lihat `.gitignore`). Ganti semua kredensial placeholder sebelum digunakan di produksi.
 
 ---
 
@@ -20,16 +20,20 @@ Sistem digital signage untuk jaringan dealer motor: server controller berbasis C
 │   ├── app_local.example.php      # template konfigurasi lokal (salin → app_local.php)
 │   ├── .env.example               # template environment (salin → config/.env)
 │   ├── routes.php                 # route admin, api, /player, /clients/web-vidaa
-│   ├── Migrations/                # skema: dealers, playlists, settings, users
+│   ├── Migrations/                # skema: dealers, playlists, settings, users, video_jobs
 │   ├── Seeds/                     # AdminUserSeed, DealersSeed, SettingsSeed
 │   └── seed/dealers.example.csv   # contoh format data dealer (tanpa data asli)
 ├── src/
 │   ├── Application.php            # middleware, CSRF dikecualikan untuk /api/*
+│   ├── Command/ProcessVideoCommand.php  # CLI background: video:process <job_id>
 │   ├── Controller/ApiController.php
 │   ├── Controller/Admin/{Auth,Dashboard,Dealers,Playlists,Settings}Controller.php
 │   ├── Controller/PagesController.php
-│   ├── Model/{Entity,Table}/      # Dealer, Playlist, Setting, User
-│   └── Service/DealerStatus.php   # online jika heartbeat < 2 menit
+│   ├── Model/{Entity,Table}/      # Dealer, Playlist, Setting, User, VideoJob
+│   └── Service/
+│       ├── DealerStatus.php       # online jika heartbeat < 2 menit
+│       ├── GoogleDriveService.php # Drive API v3 Service Account (download/upload/share)
+│       └── VideoProcessor.php     # pipeline job video (download → FFmpeg → upload → playlist)
 ├── templates/                     # layout & halaman admin
 ├── webroot/
 │   └── player/                    # hasil scripts/sync_player.sh (jangan edit langsung)
@@ -37,7 +41,7 @@ Sistem digital signage untuk jaringan dealer motor: server controller berbasis C
 │   ├── web-vidaa/                 # sumber PWA (index.html, css, js, manifest, sw, icons)
 │   └── android-tv/                # proyek Capacitor (www, android/, android-patch/, icon-patch/)
 ├── scripts/
-│   ├── start_server.sh            # jalankan/restart PHP built-in server
+│   ├── start_server.sh            # jalankan/restart PHP built-in server (termasuk batas upload)
 │   ├── sync_player.sh             # salin web-vidaa → webroot/player + android-tv/www
 │   ├── make_icons.py / make_android_icons.py
 │   └── smoke_test.sh              # uji end-to-end backend + API
@@ -51,6 +55,12 @@ Sistem digital signage untuk jaringan dealer motor: server controller berbasis C
 - PHP **8.2+** (diuji di PHP 8.5) dengan ekstensi `intl`, `mbstring`, `pdo_mysql`, `curl`, `openssl`, `json`
 - MySQL **8.x** / MariaDB
 - Composer 2
+- **FFmpeg** (dengan encoder `libx264` dan `aac`) untuk fitur proses video:
+  ```bash
+  sudo apt install -y ffmpeg
+  ffmpeg -hide_banner -encoders | grep -E 'libx264|aac'
+  ```
+- `exec()` PHP tidak boleh di-disable (dipakai menjalankan job video di background)
 - Node.js 20+ (opsional, untuk build Android)
 - Android SDK + JDK 17 (opsional, untuk kompilasi APK)
 
@@ -102,6 +112,20 @@ Sesuaikan juga regex domain di `config/app_local.php` (`App.fullBaseUrl`) agar r
 > `config/app_local.php` dan `config/.env` **tidak boleh di-commit** (sudah di `.gitignore`).
 > Di produksi sebaiknya set variabel environment lewat PHP-FPM/config server, bukan file `.env`.
 
+### 3.2.1 Google Service Account (fitur Proses & Upload Video)
+
+Fitur `/admin/playlists/process` menggunakan Google Drive API v3 dengan **Service Account**:
+
+1. Di Google Cloud Console: aktifkan **Google Drive API**, buat **Service Account**, lalu buat key **JSON**.
+2. Simpan file JSON tersebut di server sebagai `config/google-service-account.json` (file ini sudah masuk `.gitignore` — **jangan pernah di-commit**).
+3. Salin `client_email` dari JSON, lalu bagikan folder Google Drive tujuan ke email tersebut dengan akses **Editor**.
+4. ID folder tujuan default disimpan di tabel `settings` (`gdrive_upload_folder_id`, nilai awal `17NBb15vPa8pAEfPeEabkC3nB6B2euTjM`) dan dapat diubah kapan saja di menu **Pengaturan** (`/admin/settings`).
+5. Halaman `/admin/playlists/process` menampilkan status kredensial Service Account & ketersediaan FFmpeg.
+
+Batas upload video lokal di PHP (sesuaikan di `php.ini` / PHP-FPM pool; script `scripts/start_server.sh` sudah memakai flag `-d`):
+`upload_max_filesize=1024M`, `post_max_size=1024M`, `max_input_time=600`, `max_execution_time=0`.
+Untuk nginx, `client_max_body_size 1024m` (sudah ada di contoh `deploy/nginx-promosi-dev.conf`).
+
 ### 3.3 Data Dealer
 
 Salin template CSV lalu isi data dealer Anda (atau pakai `config/seed/dealers.csv` milik Anda sendiri):
@@ -126,6 +150,13 @@ no_urut,nama_wilayah,nama_dealer,kode_dealer_ahm,kode_dealer_wms,jenis,kategori_
 ```bash
 php bin/cake.php migrations migrate
 php bin/cake.php seeds run AdminUserSeed,DealersSeed,SettingsSeed
+```
+
+Untuk instalasi yang sudah pernah menjalankan seed (mis. menambah default `gdrive_upload_folder_id`):
+
+```bash
+php bin/cake.php migrations migrate
+php bin/cake.php seeds run SettingsSeed --force
 ```
 
 ### 3.5 Sinkronkan Player & Jalankan Server (development)
@@ -169,8 +200,13 @@ BASE=http://127.0.0.1:8790 ADMIN_PASS='GANTI_PASSWORD_ADMIN' TEST_KODE=10001 TES
 
 - **Live Monitoring** (`/admin`): status dealer Online/Playing bila `last_heartbeat` < 2 menit, Offline bila lebih; video aktif, waktu aktif terakhir; polling `/admin/dashboard/status` tiap 10 detik; filter cari & status; tombol **Copy Auto-Login URL** (`{baseUrl}/player?token={api_token}`).
 - **Playlist Google Drive** (`/admin/playlists`): paste link sharing → backend mengekstrak `gdrive_file_id` (regex `file/d/ID`, `?id=ID`, `/d/ID`, atau ID polos); direct stream URL `https://www.googleapis.com/drive/v3/files/{ID}?alt=media&key={API_KEY}`; fallback `https://drive.google.com/uc?export=download&id={ID}` bila API key kosong. Target: semua dealer / wilayah / kategori / dealer tertentu (kombinasi AND). Urutan kecil tayang lebih dulu.
+- **Proses & Upload Video ke Google Drive** (`/admin/playlists/process`):
+  - Form input: Judul Video, Sumber Video (link Google Drive mentah **atau** upload file lokal), Target Wilayah/Kategori/Dealer, dan Urutan.
+  - Proses berat dijalankan **background** via CakePHP Console Command `bin/cake.php video:process <job_id>` (`exec('... > /dev/null 2>&1 &')`, log di `logs/video_jobs.log`) dan status disimpan di tabel `video_jobs` (`queued`, `downloading`, `compressing`, `uploading`, `done`, `failed` + progress & pesan) sehingga tidak terkena timeout HTTP/Nginx.
+  - Alur job: unduh sumber ke `tmp/videos/` → kompres FFmpeg (`-vcodec libx264 -crf 24 -preset veryfast -vf "scale='min(1920,iw)':-2" -movflags +faststart -acodec aac -b:a 128k`) → upload `output.mp4` ke folder Drive tujuan → set permission `anyone` / `reader` → otomatis insert ke tabel `playlists` (dengan target admin) → hapus file mentah & hasil kompresi di `tmp/videos/`.
+  - Tabel riwayat & status proses auto-refresh tiap 3 detik via `GET /admin/playlists/jobs` hingga semua job selesai (`done`/`failed`).
 - **Perangkat Dealer** (`/admin/dealers`, `/admin/dealers/edit/{id}`): cari & filter wilayah; ubah nama wilayah, kategori, tipe TV, `os_type` (`vidaa_web`/`android_tv`/`legacy_tv`), `orientasi_layar` (`0`/`90`/`270`), regenerate `api_token`.
-- **Pengaturan** (`/admin/settings`): `gdrive_api_key`. Disarankan diisi untuk file > 100 MB. File Drive harus di-share *Anyone with the link*.
+- **Pengaturan** (`/admin/settings`): `gdrive_api_key`, `gdrive_upload_folder_id` (ID folder Drive tujuan upload), dan status file `config/google-service-account.json` (Service Account + email untuk share folder). Disarankan API key diisi untuk file > 100 MB. File Drive harus di-share *Anyone with the link*.
 
 ---
 
@@ -265,7 +301,8 @@ Untuk Android: `cd clients/android-tv && npx cap sync android`.
 
 ## 11. Keamanan & Checklist Sebelum Produksi
 
-- [ ] `config/app_local.php`, `config/.env`, `config/seed/dealers.csv`, `*.keystore` tidak pernah di-commit (sudah di `.gitignore`).
+- [ ] `config/app_local.php`, `config/.env`, `config/seed/dealers.csv`, `config/google-service-account.json`, `*.keystore` tidak pernah di-commit (sudah di `.gitignore`).
+- [ ] Kredensial Google Service Account disimpan hanya di server (`config/google-service-account.json`) dengan izin file ketat (mis. `chmod 600`), tidak dibagikan lewat chat/commit. Share folder tujuan hanya ke email Service Account (Editor).
 - [ ] `SECURITY_SALT` diisi string acak unik, `DEBUG=false`.
 - [ ] Password DB dan password admin diganti dari nilai placeholder; password admin sebaiknya diubah lewat seed/env sebelum deploy.
 - [ ] HTTPS aktif (wajib untuk Cache API & keamanan token); `allowMixedContent`/`usesCleartextTraffic` dimatikan bila hanya HTTPS.

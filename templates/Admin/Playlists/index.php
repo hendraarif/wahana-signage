@@ -14,6 +14,7 @@ $this->assign('title', 'Playlist Google Drive');
   </div>
   <div class="toolbar" style="margin-bottom:0;">
     <a href="/admin/playlists/add" class="btn btn-primary">+ Tambah Playlist</a>
+    <a href="/admin/playlists/process" class="btn btn-outline">Proses &amp; Upload Video ke Google Drive</a>
     <span class="muted small">Urutan kecil tayang lebih dulu. Playlist dengan target spesifik menggantikan filter yang kosong ("Semua").</span>
   </div>
 </div>

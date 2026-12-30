@@ -6,6 +6,7 @@
 !.env.example
 /config/seed/dealers.csv
 /config/bootstrap.local.php
+/config/google-service-account.json
 
 # Keystore / signing Android
 *.keystore

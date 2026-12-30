@@ -24,6 +24,8 @@ return function (RouteBuilder $routes): void {
         $builder->connect('/dealers/edit/{id}', ['controller' => 'Dealers', 'action' => 'edit'])
             ->setPatterns(['id' => '\d+'])->setPass(['id']);
         $builder->connect('/playlists', ['controller' => 'Playlists', 'action' => 'index']);
+        $builder->connect('/playlists/process', ['controller' => 'Playlists', 'action' => 'process']);
+        $builder->connect('/playlists/jobs', ['controller' => 'Playlists', 'action' => 'jobs']);
         $builder->connect('/playlists/add', ['controller' => 'Playlists', 'action' => 'add']);
         $builder->connect('/playlists/edit/{id}', ['controller' => 'Playlists', 'action' => 'edit'])
             ->setPatterns(['id' => '\d+'])->setPass(['id']);

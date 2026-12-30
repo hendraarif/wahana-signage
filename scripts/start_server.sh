@@ -17,7 +17,14 @@ done
 sleep 1
 
 cd "$BASE_DIR" || exit 1
-setsid nohup env PHP_CLI_SERVER_WORKERS=4 php -S "0.0.0.0:${PORT}" -t webroot webroot/index.php >> "$LOG" 2>&1 < /dev/null &
+# Batas upload dinaikkan agar fitur "Proses & Upload Video ke Google Drive" bisa menerima file video.
+setsid nohup env PHP_CLI_SERVER_WORKERS=4 php \
+  -d upload_max_filesize=1024M \
+  -d post_max_size=1024M \
+  -d max_input_time=600 \
+  -d max_execution_time=0 \
+  -d memory_limit=256M \
+  -S "0.0.0.0:${PORT}" -t webroot webroot/index.php >> "$LOG" 2>&1 < /dev/null &
 sleep 1
 
 if curl -s -o /dev/null --max-time 5 "http://127.0.0.1:${PORT}/admin/login"; then
