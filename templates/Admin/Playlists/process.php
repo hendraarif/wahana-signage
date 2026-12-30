@@ -47,7 +47,10 @@ $oldDealerId = (int)($old['target_dealer_id'] ?? 0);
   </div>
   <dl class="kv">
     <dt>Folder Drive tujuan</dt>
-    <dd><span class="mono"><?= h($folderId) ?></span> <a href="/admin/settings" class="small">(ubah di Pengaturan)</a></dd>
+    <dd>
+      <span class="mono"><?= h($folderId) ?></span> <a href="/admin/settings" class="small">(ubah di Pengaturan)</a>
+      <div class="small muted">Gunakan folder di <strong>Shared Drive</strong> (Google Workspace) yang sudah dibagikan ke Service Account sebagai Content manager/Manager, karena Service Account tidak memiliki kuota My Drive.</div>
+    </dd>
     <dt>Service Account</dt>
     <dd>
       <?php if ($saStatus['exists'] && $saStatus['valid_json']): ?>

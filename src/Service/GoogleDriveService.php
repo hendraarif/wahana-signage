@@ -87,7 +87,10 @@ class GoogleDriveService
      */
     public function downloadFile(string $fileId, string $destPath, ?callable $onProgress = null): void
     {
-        $response = $this->drive()->files->get($fileId, ['alt' => 'media']);
+        $response = $this->drive()->files->get($fileId, [
+            'alt' => 'media',
+            'supportsAllDrives' => true,
+        ]);
         $body = $response->getBody();
         $total = (int)($response->getHeaderLine('Content-Length') ?: 0);
         $out = @fopen($destPath, 'wb');
@@ -145,7 +148,10 @@ class GoogleDriveService
         $status = false;
         $client->setDefer(true);
         try {
-            $request = $drive->files->create($file, ['fields' => 'id,name,webViewLink']);
+            $request = $drive->files->create($file, [
+                'fields' => 'id,name,webViewLink',
+                'supportsAllDrives' => true,
+            ]);
             $media = new MediaFileUpload($client, $request, 'video/mp4', null, true, $chunkSize);
             $media->setFileSize($size);
             while (!$status && !feof($handle)) {
@@ -175,7 +181,7 @@ class GoogleDriveService
             'type' => 'anyone',
             'role' => 'reader',
         ]);
-        $this->drive()->permissions->create($fileId, $permission);
+        $this->drive()->permissions->create($fileId, $permission, ['supportsAllDrives' => true]);
 
         $url = (string)$status->getWebViewLink();
         if ($url === '') {

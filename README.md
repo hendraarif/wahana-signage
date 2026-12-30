@@ -118,9 +118,10 @@ Fitur `/admin/playlists/process` menggunakan Google Drive API v3 dengan **Servic
 
 1. Di Google Cloud Console: aktifkan **Google Drive API**, buat **Service Account**, lalu buat key **JSON**.
 2. Simpan file JSON tersebut di server sebagai `config/google-service-account.json` (file ini sudah masuk `.gitignore` — **jangan pernah di-commit**).
-3. Salin `client_email` dari JSON, lalu bagikan folder Google Drive tujuan ke email tersebut dengan akses **Editor**.
-4. ID folder tujuan default disimpan di tabel `settings` (`gdrive_upload_folder_id`, nilai awal `17NBb15vPa8pAEfPeEabkC3nB6B2euTjM`) dan dapat diubah kapan saja di menu **Pengaturan** (`/admin/settings`).
-5. Halaman `/admin/playlists/process` menampilkan status kredensial Service Account & ketersediaan FFmpeg.
+3. Buat **Shared Drive** di Google Workspace, tambahkan `client_email` Service Account sebagai anggota (**Content manager** atau **Manager**), lalu buat folder tujuan di Shared Drive tersebut. Service Account **tidak memiliki kuota penyimpanan My Drive**, jadi folder tujuan wajib berada di Shared Drive (upload memakai `supportsAllDrives=true`).
+4. Salin ID folder Shared Drive tersebut, lalu simpan di menu **Pengaturan** (`/admin/settings`) sebagai `gdrive_upload_folder_id` (nilai awal `17NBb15vPa8pAEfPeEabkC3nB6B2euTjM` dapat diganti kapan saja).
+5. Pastikan kebijakan sharing Shared Drive mengizinkan **Anyone with the link** (Viewer) agar file hasil upload dapat diputar player.
+6. Halaman `/admin/playlists/process` menampilkan status kredensial Service Account & ketersediaan FFmpeg.
 
 Batas upload video lokal di PHP (sesuaikan di `php.ini` / PHP-FPM pool; script `scripts/start_server.sh` sudah memakai flag `-d`):
 `upload_max_filesize=1024M`, `post_max_size=1024M`, `max_input_time=600`, `max_execution_time=0`.
@@ -203,7 +204,7 @@ BASE=http://127.0.0.1:8790 ADMIN_PASS='GANTI_PASSWORD_ADMIN' TEST_KODE=10001 TES
 - **Proses & Upload Video ke Google Drive** (`/admin/playlists/process`):
   - Form input: Judul Video, Sumber Video (link Google Drive mentah **atau** upload file lokal), Target Wilayah/Kategori/Dealer, dan Urutan.
   - Proses berat dijalankan **background** via CakePHP Console Command `bin/cake.php video:process <job_id>` (`exec('... > /dev/null 2>&1 &')`, log di `logs/video_jobs.log`) dan status disimpan di tabel `video_jobs` (`queued`, `downloading`, `compressing`, `uploading`, `done`, `failed` + progress & pesan) sehingga tidak terkena timeout HTTP/Nginx.
-  - Alur job: unduh sumber ke `tmp/videos/` → kompres FFmpeg (`-vcodec libx264 -crf 24 -preset veryfast -vf "scale='min(1920,iw)':-2" -movflags +faststart -acodec aac -b:a 128k`) → upload `output.mp4` ke folder Drive tujuan secara **resumable** (chunk 4 MB, aman untuk file besar) → set permission `anyone` / `reader` → otomatis insert ke tabel `playlists` (dengan target admin) → hapus file mentah & hasil kompresi di `tmp/videos/`.
+  - Alur job: unduh sumber ke `tmp/videos/` → kompres FFmpeg (`-vcodec libx264 -crf 24 -preset veryfast -vf "scale='min(1920,iw)':-2" -movflags +faststart -acodec aac -b:a 128k`) → upload `output.mp4` ke folder Shared Drive tujuan secara **resumable** (chunk 4 MB, aman untuk file besar) → set permission `anyone` / `reader` → otomatis insert ke tabel `playlists` (dengan target admin) → hapus file mentah & hasil kompresi di `tmp/videos/`.
   - Tabel riwayat & status proses auto-refresh tiap 3 detik via `GET /admin/playlists/jobs` hingga semua job selesai (`done`/`failed`).
 - **Perangkat Dealer** (`/admin/dealers`, `/admin/dealers/edit/{id}`): cari & filter wilayah; ubah nama wilayah, kategori, tipe TV, `os_type` (`vidaa_web`/`android_tv`/`legacy_tv`), `orientasi_layar` (`0`/`90`/`270`), regenerate `api_token`.
 - **Pengaturan** (`/admin/settings`): `gdrive_api_key`, `gdrive_upload_folder_id` (ID folder Drive tujuan upload), dan status file `config/google-service-account.json` (Service Account + email untuk share folder). Disarankan API key diisi untuk file > 100 MB. File Drive harus di-share *Anyone with the link*.

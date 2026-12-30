@@ -11,15 +11,16 @@ $this->assign('title', 'Pengaturan');
   <div class="card-title">Google Drive — Service Account &amp; Folder Tujuan Upload</div>
   <div class="card-sub">
     Fitur <strong>Proses &amp; Upload Video ke Google Drive</strong> memakai Service Account untuk mengunduh sumber dan mengunggah hasil kompresi.
-    Folder tujuan default: <code><?= h(\App\Service\GoogleDriveService::DEFAULT_FOLDER_ID) ?></code>.
+    Folder tujuan harus berada di <strong>Shared Drive</strong> (Google Workspace) yang dapat diakses Service Account, karena Service Account tidak memiliki kuota penyimpanan My Drive.
   </div>
   <?= $this->Form->create(null, ['url' => '/admin/settings']) ?>
     <div class="field">
       <label for="gdrive-upload-folder-id">ID Folder Google Drive Tujuan Upload</label>
       <input type="text" name="gdrive_upload_folder_id" id="gdrive-upload-folder-id" class="input mono" value="<?= h($folderId) ?>" placeholder="<?= h(\App\Service\GoogleDriveService::DEFAULT_FOLDER_ID) ?>" autocomplete="off">
       <div class="hint">
-        Ambil dari URL folder Google Drive: <code>https://drive.google.com/drive/folders/FOLDER_ID</code>.
-        Bagikan folder ke email Service Account sebagai <strong>Editor</strong>.
+        Ambil ID folder dari URL Shared Drive: <code>https://drive.google.com/drive/folders/FOLDER_ID</code>.
+        Tambahkan email Service Account sebagai anggota Shared Drive (<strong>Content manager</strong> atau <strong>Manager</strong>),
+        dan pastikan kebijakan Shared Drive mengizinkan berbagi <em>Anyone with the link</em> agar video bisa diputar player.
       </div>
     </div>
     <div class="field">
@@ -68,7 +69,9 @@ $this->assign('title', 'Pengaturan');
     <ol class="help-card" style="margin-top:6px;">
       <li>Buat Service Account di Google Cloud Console, aktifkan <strong>Google Drive API</strong>, lalu buat key JSON.</li>
       <li>Simpan file JSON di server sebagai <code>config/google-service-account.json</code> (sudah masuk <code>.gitignore</code>, jangan di-commit).</li>
-      <li>Bagikan folder Google Drive tujuan ke email Service Account di atas dengan akses <strong>Editor</strong>.</li>
+      <li>Buat Shared Drive di Google Workspace, tambahkan Service Account di atas sebagai anggota (<strong>Content manager</strong> atau <strong>Manager</strong>), lalu buat folder tujuan di Shared Drive tersebut.</li>
+      <li>Salin ID folder Shared Drive dan tempel di kolom <strong>ID Folder Google Drive Tujuan Upload</strong> di atas, lalu simpan.</li>
+      <li>Pastikan kebijakan sharing Shared Drive mengizinkan <em>Anyone with the link</em> (Viewer) agar file hasil upload dapat diputar player.</li>
     </ol>
   </div>
 </div>
