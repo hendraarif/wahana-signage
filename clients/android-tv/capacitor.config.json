@@ -1,0 +1,14 @@
+{
+  "appId": "com.wahanaartha.signage",
+  "appName": "Wahana Signage",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#05070d"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  }
+}

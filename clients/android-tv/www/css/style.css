@@ -1,0 +1,212 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  color: #fff;
+  overflow: hidden;
+  font-family: Arial, Helvetica, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: none;
+}
+
+#stage {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: #000;
+}
+
+/* TV dipasang vertikal: putar seluruh viewport secara CSS */
+#stage.rot-90 {
+  width: 100vh;
+  height: 100vw;
+  transform-origin: top left;
+  transform: translateX(100vw) rotate(90deg);
+}
+#stage.rot-270 {
+  width: 100vh;
+  height: 100vw;
+  transform-origin: top left;
+  transform: translateY(100vh) rotate(270deg);
+}
+
+#screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+.player-video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  display: none;
+}
+.player-video.active {
+  display: block;
+}
+
+/* HUD kecil untuk status background download */
+.hud {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 30;
+  background: rgba(5, 7, 13, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #cbd5e1;
+  font-size: 14px;
+  line-height: 1.4;
+  padding: 8px 12px;
+  border-radius: 6px;
+  max-width: 70%;
+  display: none;
+}
+
+.overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 40;
+  background: radial-gradient(circle at 50% 30%, #16233d 0%, #05070d 70%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.overlay.hidden {
+  display: none;
+}
+
+.overlay-card {
+  width: 420px;
+  max-width: 86%;
+  background: #0b1220;
+  border: 1px solid #1e293b;
+  border-radius: 14px;
+  padding: 36px 32px;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  box-sizing: border-box;
+}
+
+.brand {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  color: #f8fafc;
+  margin-bottom: 8px;
+}
+.brand span {
+  color: #f59e0b;
+  margin-left: 6px;
+}
+
+.sub {
+  color: #94a3b8;
+  font-size: 15px;
+  margin: 0 0 24px 0;
+  line-height: 1.5;
+}
+
+#kodeInput {
+  width: 100%;
+  box-sizing: border-box;
+  background: #05070d;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  color: #f8fafc;
+  font-size: 22px;
+  letter-spacing: 2px;
+  text-align: center;
+  padding: 14px 12px;
+  outline: none;
+  margin-bottom: 14px;
+}
+#kodeInput:focus {
+  border-color: #f59e0b;
+}
+
+#loginBtn {
+  width: 100%;
+  background: #f59e0b;
+  color: #0b1220;
+  border: none;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  padding: 14px 12px;
+  cursor: pointer;
+}
+#loginBtn:active {
+  background: #d97706;
+}
+#loginBtn[disabled] {
+  opacity: 0.6;
+}
+
+.msg {
+  margin-top: 16px;
+  color: #f87171;
+  font-size: 14px;
+  min-height: 18px;
+  line-height: 1.4;
+}
+
+.spinner {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 20px auto;
+  border: 4px solid #1e293b;
+  border-top-color: #f59e0b;
+  border-radius: 50%;
+  -webkit-animation: spin 0.9s linear infinite;
+  animation: spin 0.9s linear infinite;
+}
+@-webkit-keyframes spin {
+  to { -webkit-transform: rotate(360deg); transform: rotate(360deg); }
+}
+@keyframes spin {
+  to { -webkit-transform: rotate(360deg); transform: rotate(360deg); }
+}
+
+.status-text {
+  color: #f8fafc;
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.status-sub {
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.progress-wrap {
+  width: 100%;
+  height: 8px;
+  background: #1e293b;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 18px;
+}
+.progress-bar {
+  width: 0%;
+  height: 100%;
+  background: #f59e0b;
+  transition: width 0.2s linear;
+}

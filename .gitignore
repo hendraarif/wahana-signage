@@ -1,0 +1,61 @@
+# ===== Secrets & lokal (JANGAN pernah di-commit) =====
+/config/app_local.php
+/config/.env
+/.env
+.env.*
+!.env.example
+/config/seed/dealers.csv
+/config/bootstrap.local.php
+
+# Keystore / signing Android
+*.keystore
+*.jks
+keystore.properties
+clients/android-tv/android/local.properties
+
+# ===== CakePHP =====
+/logs/*
+!/logs/.gitkeep
+/tmp/*
+!/tmp/.gitkeep
+/vendor/*
+!/vendor/.gitkeep
+
+# ===== Node & build Android =====
+/node_modules/*
+/node_modules/
+**/node_modules/
+**/.gradle/
+**/build/
+clients/android-tv/android/app/src/main/assets/public/
+
+# ===== OS generated files =====
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+.directory
+
+# ===== Tooling / IDE =====
+.phpunit.cache
+tests.sqlite
+*~
+*.swp
+*.swo
+*.sublime-*
+*.stTheme.cache
+*.tmlanguage.cache
+*.tmPreferences.cache
+.settings/*
+.idea/*
+nbproject/*
+.vscode
+.nova
+.sass-cache/
+yarn-debug.log
+yarn-error.log
+npm-debug.log*
+*.log

@@ -1,0 +1,4 @@
+"no_urut","nama_wilayah","nama_dealer","kode_dealer_ahm","kode_dealer_wms","jenis","kategori_jaringan","tipe_tv","os_type"
+"1","JAKARTA BARAT","Dealer Contoh Satu","10001","001","H1","Reguler","Hisense 43A4200G","vidaa_web"
+"2","JAKARTA TIMUR","Dealer Contoh Dua","10002","002","H1","Wing","Hisense 43A4200G","vidaa_web"
+"3","BANDUNG","Dealer Contoh Tiga","10003","003","H1","Reguler","","legacy_tv"

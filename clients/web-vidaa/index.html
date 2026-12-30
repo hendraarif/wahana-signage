@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#05070d">
+<title>Wahana Signage Player</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stage">
+  <div id="screen">
+    <video id="videoA" class="player-video" playsinline webkit-playsinline preload="auto"></video>
+    <video id="videoB" class="player-video" playsinline webkit-playsinline preload="auto"></video>
+
+    <div id="hud" class="hud"></div>
+
+    <div id="overlay" class="overlay">
+      <div class="overlay-card" id="loginCard">
+        <div class="brand">WAHANA<span>SIGNAGE</span></div>
+        <p class="sub">Masukkan Kode Dealer AHM untuk mengaktifkan layar ini</p>
+        <input id="kodeInput" type="text" inputmode="numeric" placeholder="Contoh: 11843" autocomplete="off">
+        <button id="loginBtn" type="button">Aktifkan</button>
+        <div id="loginMsg" class="msg"></div>
+      </div>
+
+      <div class="overlay-card" id="statusCard" style="display:none;">
+        <div class="spinner"></div>
+        <div id="statusText" class="status-text">Menyiapkan...</div>
+        <div id="statusSub" class="status-sub"></div>
+        <div id="progressWrap" class="progress-wrap" style="display:none;">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="js/config.js"></script>
+<script src="js/store.js"></script>
+<script src="js/cache.js"></script>
+<script src="js/player.js"></script>
+</body>
+</html>
