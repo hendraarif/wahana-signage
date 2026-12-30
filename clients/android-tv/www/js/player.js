@@ -255,8 +255,9 @@
   function buildSources(item) {
     var out = [];
     if (!item) return out;
-    if (item.proxy_url) out.push(item.proxy_url);
+    /* stream_url (Google Drive API v3 direct) didahulukan agar TV tidak streaming lewat proxy server */
     if (item.stream_url) out.push(item.stream_url);
+    if (item.proxy_url) out.push(item.proxy_url);
     if (item.fallback_url) out.push(item.fallback_url);
     return out;
   }

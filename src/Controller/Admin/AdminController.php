@@ -16,7 +16,9 @@ class AdminController extends AppController
 
         $user = $this->request->getSession()->read('AuthUser');
         if (!$user) {
-            return $this->redirect('/admin/login');
+            $event->setResult($this->redirect('/admin/login'));
+
+            return;
         }
 
         $this->authUser = (array)$user;
