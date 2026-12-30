@@ -9,13 +9,16 @@ use Google\Service\Drive;
 use Google\Service\Drive\DriveFile;
 use Google\Service\Drive\Permission;
 use RuntimeException;
+use Throwable;
 
 /**
- * Wrapper Google Drive API v3 dengan Service Account.
+ * Wrapper Google Drive API v3.
+ * Mendukung OAuth2 akun Google (kuota user, termasuk My Drive) dan Service Account (Shared Drive).
  */
 class GoogleDriveService
 {
     public const DEFAULT_FOLDER_ID = '17NBb15vPa8pAEfPeEabkC3nB6B2euTjM';
+    public const OAUTH_REDIRECT_URI = 'http://localhost';
 
     private string $serviceAccountPath;
     private ?GoogleClient $client = null;
@@ -23,14 +26,19 @@ class GoogleDriveService
 
     public function __construct(?string $serviceAccountPath = null)
     {
-        $path = $serviceAccountPath ?: (CONFIG . 'google-service-account.json');
-        if (!is_file($path) || !is_readable($path)) {
+        $this->serviceAccountPath = $serviceAccountPath ?: self::credentialPath();
+        $mode = self::authMode();
+        if ($mode === 'oauth_pending') {
             throw new RuntimeException(
-                'File kredensial Google Service Account tidak ditemukan: ' . basename($path) .
-                '. Letakkan file JSON Service Account di config/google-service-account.json.'
+                'Otorisasi OAuth Google Drive belum selesai. Jalankan: php bin/cake.php google:authorize'
             );
         }
-        $this->serviceAccountPath = $path;
+        if ($mode === 'none') {
+            throw new RuntimeException(
+                'Kredensial Google Drive tidak ditemukan. Letakkan config/google-oauth-client.json lalu jalankan ' .
+                'php bin/cake.php google:authorize, atau letakkan Service Account di config/google-service-account.json.'
+            );
+        }
     }
 
     public static function credentialPath(): string
@@ -38,33 +46,195 @@ class GoogleDriveService
         return CONFIG . 'google-service-account.json';
     }
 
+    public static function oauthClientPath(): string
+    {
+        return CONFIG . 'google-oauth-client.json';
+    }
+
+    public static function oauthTokenPath(): string
+    {
+        return CONFIG . 'google-oauth-token.json';
+    }
+
+    public static function oauthClientConfigured(): bool
+    {
+        return is_file(self::oauthClientPath()) && is_readable(self::oauthClientPath());
+    }
+
+    /**
+     * @return array<string,mixed>|null
+     */
+    private static function readOAuthToken(): ?array
+    {
+        $path = self::oauthTokenPath();
+        if (!is_file($path) || !is_readable($path)) {
+            return null;
+        }
+        $data = json_decode((string)file_get_contents($path), true);
+
+        return is_array($data) ? $data : null;
+    }
+
+    /**
+     * Mode autentikasi aktif: oauth, oauth_pending, service_account, atau none.
+     */
+    public static function authMode(): string
+    {
+        if (self::oauthClientConfigured()) {
+            $token = self::readOAuthToken();
+            if (is_array($token) && !empty($token['refresh_token']) && !empty($token['access_token'])) {
+                return 'oauth';
+            }
+
+            return 'oauth_pending';
+        }
+        if (is_file(self::credentialPath()) && is_readable(self::credentialPath())) {
+            return 'service_account';
+        }
+
+        return 'none';
+    }
+
     /**
      * Info ringkas status kredensial untuk ditampilkan di dashboard admin.
      *
-     * @return array{exists: bool, email: string, valid_json: bool}
+     * @return array<string,mixed>
      */
     public static function status(): array
     {
-        $path = self::credentialPath();
-        if (!is_file($path) || !is_readable($path)) {
-            return ['exists' => false, 'email' => '', 'valid_json' => false];
+        $mode = self::authMode();
+        $token = self::readOAuthToken();
+        $oauthClientExists = self::oauthClientConfigured();
+        $oauthTokenExists = is_array($token) && !empty($token['refresh_token']);
+
+        $oauthClientValid = false;
+        if ($oauthClientExists) {
+            $clientJson = json_decode((string)file_get_contents(self::oauthClientPath()), true);
+            $inner = is_array($clientJson) ? ($clientJson['installed'] ?? $clientJson['web'] ?? $clientJson) : null;
+            $oauthClientValid = is_array($inner) && !empty($inner['client_id']) && !empty($inner['client_secret']);
         }
-        $raw = (string)file_get_contents($path);
-        $json = json_decode($raw, true);
+
+        $saExists = is_file(self::credentialPath()) && is_readable(self::credentialPath());
+        $saEmail = '';
+        $saValid = false;
+        if ($saExists) {
+            $saJson = json_decode((string)file_get_contents(self::credentialPath()), true);
+            $saEmail = is_array($saJson) ? (string)($saJson['client_email'] ?? '') : '';
+            $saValid = is_array($saJson) && !empty($saJson['client_email']) && !empty($saJson['private_key']);
+        }
+
+        $email = '';
+        if ($mode === 'oauth') {
+            $email = (string)($token['email'] ?? '');
+        } elseif ($mode === 'service_account') {
+            $email = $saEmail;
+        }
 
         return [
-            'exists' => true,
-            'email' => is_array($json) ? (string)($json['client_email'] ?? '') : '',
-            'valid_json' => is_array($json) && !empty($json['client_email']) && !empty($json['private_key']),
+            'mode' => $mode,
+            'exists' => in_array($mode, ['oauth', 'service_account'], true),
+            'valid_json' => match ($mode) {
+                'oauth' => true,
+                'oauth_pending' => $oauthClientValid,
+                'service_account' => $saValid,
+                default => false,
+            },
+            'email' => $email,
+            'oauth_client_exists' => $oauthClientExists,
+            'oauth_client_valid' => $oauthClientValid,
+            'oauth_token_exists' => $oauthTokenExists,
+            'service_account_exists' => $saExists,
+            'service_account_valid' => $saValid,
+            'service_account_email' => $saEmail,
         ];
+    }
+
+    private static function newOAuthClient(?string $redirectUri = null): GoogleClient
+    {
+        if (!self::oauthClientConfigured()) {
+            throw new RuntimeException(
+                'File config/google-oauth-client.json tidak ditemukan. Unduh OAuth Client ID (Desktop app) dari Google Cloud Console.'
+            );
+        }
+        $client = new GoogleClient();
+        $client->setAuthConfig(self::oauthClientPath());
+        $client->setScopes([Drive::DRIVE]);
+        $client->setAccessType('offline');
+        $client->setIncludeGrantedScopes(true);
+        if ($redirectUri !== null) {
+            $client->setRedirectUri($redirectUri);
+        }
+
+        return $client;
+    }
+
+    public static function buildOAuthUrl(string $redirectUri = self::OAUTH_REDIRECT_URI): string
+    {
+        $client = self::newOAuthClient($redirectUri);
+        $client->setPrompt('consent');
+
+        return $client->createAuthUrl();
+    }
+
+    /**
+     * Tukar authorization code menjadi token, simpan ke config/google-oauth-token.json.
+     *
+     * @return array<string,mixed>
+     */
+    public static function exchangeOAuthCode(string $code, string $redirectUri = self::OAUTH_REDIRECT_URI): array
+    {
+        $client = self::newOAuthClient($redirectUri);
+        $token = $client->fetchAccessTokenWithAuthCode($code);
+        if (!is_array($token) || isset($token['error']) || empty($token['access_token'])) {
+            $error = is_array($token)
+                ? (string)($token['error_description'] ?? $token['error'] ?? 'unknown error')
+                : 'respons token kosong';
+            throw new RuntimeException('Gagal menukar kode OAuth: ' . $error);
+        }
+        if (empty($token['refresh_token'])) {
+            throw new RuntimeException(
+                'Token OAuth tidak berisi refresh_token. Cabut akses aplikasi di Google Account lalu ulangi otorisasi.'
+            );
+        }
+
+        $client->setAccessToken($token);
+        try {
+            $drive = new Drive($client);
+            $about = $drive->about->get(['fields' => 'user(emailAddress,displayName)']);
+            $user = $about->getUser();
+            if ($user !== null && $user->getEmailAddress()) {
+                $token['email'] = (string)$user->getEmailAddress();
+            }
+        } catch (Throwable $e) {
+            // email hanya info tambahan
+        }
+
+        $json = json_encode($token, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if ($json === false || @file_put_contents(self::oauthTokenPath(), $json) === false) {
+            throw new RuntimeException('Gagal menyimpan token OAuth ke ' . self::oauthTokenPath());
+        }
+        @chmod(self::oauthTokenPath(), 0600);
+
+        return $token;
     }
 
     private function client(): GoogleClient
     {
         if ($this->client === null) {
             $client = new GoogleClient();
-            $client->setAuthConfig($this->serviceAccountPath);
-            $client->addScope(Drive::DRIVE);
+            if (self::authMode() === 'oauth') {
+                $client->setAuthConfig(self::oauthClientPath());
+                $client->setScopes([Drive::DRIVE]);
+                $client->setAccessType('offline');
+                $token = self::readOAuthToken();
+                if ($token === null) {
+                    throw new RuntimeException('Token OAuth Google Drive tidak dapat dibaca.');
+                }
+                $client->setAccessToken($token);
+            } else {
+                $client->setAuthConfig($this->serviceAccountPath);
+                $client->addScope(Drive::DRIVE);
+            }
             $this->client = $client;
         }
 

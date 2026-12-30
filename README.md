@@ -8,7 +8,7 @@ Sistem digital signage untuk jaringan dealer motor: server controller berbasis C
 - **Client 1 — Web/PWA** (`clients/web-vidaa/`, dilayani di `/player`): ES5-safe, cocok untuk Hisense VIDAA dan browser TV lama.
 - **Client 2 — Android TV/Google TV** (`clients/android-tv/`): wrapper Capacitor 7 (autostart saat boot, keep-awake, simpan video ke storage internal).
 
-> **Data sensitif tidak disertakan di repositori ini.** File `config/app_local.php`, `config/.env`, `config/seed/dealers.csv`, `config/google-service-account.json`, dan keystore Android sudah di-ignore (lihat `.gitignore`). Ganti semua kredensial placeholder sebelum digunakan di produksi.
+> **Data sensitif tidak disertakan di repositori ini.** File `config/app_local.php`, `config/.env`, `config/seed/dealers.csv`, `config/google-service-account.json`, `config/google-oauth-client.json`, `config/google-oauth-token.json`, dan keystore Android sudah di-ignore (lihat `.gitignore`). Ganti semua kredensial placeholder sebelum digunakan di produksi.
 
 ---
 
@@ -112,16 +112,23 @@ Sesuaikan juga regex domain di `config/app_local.php` (`App.fullBaseUrl`) agar r
 > `config/app_local.php` dan `config/.env` **tidak boleh di-commit** (sudah di `.gitignore`).
 > Di produksi sebaiknya set variabel environment lewat PHP-FPM/config server, bukan file `.env`.
 
-### 3.2.1 Google Service Account (fitur Proses & Upload Video)
+### 3.2.1 Kredensial Google Drive (fitur Proses & Upload Video)
 
-Fitur `/admin/playlists/process` menggunakan Google Drive API v3 dengan **Service Account**:
+Fitur `/admin/playlists/process` menggunakan Google Drive API v3. Ada dua opsi autentikasi:
 
-1. Di Google Cloud Console: aktifkan **Google Drive API**, buat **Service Account**, lalu buat key **JSON**.
-2. Simpan file JSON tersebut di server sebagai `config/google-service-account.json` (file ini sudah masuk `.gitignore` — **jangan pernah di-commit**).
-3. Buat **Shared Drive** di Google Workspace, tambahkan `client_email` Service Account sebagai anggota (**Content manager** atau **Manager**), lalu buat folder tujuan di Shared Drive tersebut. Service Account **tidak memiliki kuota penyimpanan My Drive**, jadi folder tujuan wajib berada di Shared Drive (upload memakai `supportsAllDrives=true`).
-4. Salin ID folder Shared Drive tersebut, lalu simpan di menu **Pengaturan** (`/admin/settings`) sebagai `gdrive_upload_folder_id` (nilai awal `17NBb15vPa8pAEfPeEabkC3nB6B2euTjM` dapat diganti kapan saja).
-5. Pastikan kebijakan sharing Shared Drive mengizinkan **Anyone with the link** (Viewer) agar file hasil upload dapat diputar player.
-6. Halaman `/admin/playlists/process` menampilkan status kredensial Service Account & ketersediaan FFmpeg.
+**Opsi A — OAuth2 akun Google (disarankan untuk My Drive / Gmail / Google One):**
+1. Di Google Cloud Console: aktifkan **Google Drive API**, buka **OAuth consent screen** (External, tambahkan akun Anda sebagai test user, scope `.../auth/drive`), lalu buat **OAuth Client ID** tipe **Desktop app** dan unduh JSON-nya.
+2. Simpan JSON client di server sebagai `config/google-oauth-client.json` (sudah masuk `.gitignore` — jangan di-commit).
+3. Jalankan `php bin/cake.php google:authorize`, buka URL yang tampil di browser, login sebagai pemilik folder, lalu tempel kode/URL redirect. Refresh token disimpan di `config/google-oauth-token.json` (juga sudah di-ignore).
+4. Folder tujuan cukup folder My Drive milik akun tersebut; ID folder disimpan di menu **Pengaturan** (`gdrive_upload_folder_id`). File hasil upload otomatis di-set *Anyone with the link*.
+
+**Opsi B — Service Account (hanya untuk Shared Drive Google Workspace):**
+1. Di Google Cloud Console: aktifkan **Google Drive API**, buat **Service Account**, lalu buat key **JSON**. Simpan sebagai `config/google-service-account.json` (di-ignore).
+2. Buat **Shared Drive** di Google Workspace, tambahkan `client_email` Service Account sebagai anggota (**Content manager** atau **Manager**), lalu buat folder tujuan di Shared Drive tersebut. Service Account **tidak memiliki kuota penyimpanan My Drive**, jadi folder tujuan wajib berada di Shared Drive (upload memakai `supportsAllDrives=true`).
+3. Salin ID folder Shared Drive tersebut, lalu simpan di menu **Pengaturan** (`/admin/settings`) sebagai `gdrive_upload_folder_id`.
+4. Pastikan kebijakan sharing Shared Drive mengizinkan **Anyone with the link** (Viewer) agar file hasil upload dapat diputar player.
+
+Halaman `/admin/playlists/process` dan `/admin/settings` menampilkan metode kredensial aktif & ketersediaan FFmpeg.
 
 Batas upload video lokal di PHP (sesuaikan di `php.ini` / PHP-FPM pool; script `scripts/start_server.sh` sudah memakai flag `-d`):
 `upload_max_filesize=1024M`, `post_max_size=1024M`, `max_input_time=600`, `max_execution_time=0`.
@@ -204,10 +211,10 @@ BASE=http://127.0.0.1:8790 ADMIN_PASS='GANTI_PASSWORD_ADMIN' TEST_KODE=10001 TES
 - **Proses & Upload Video ke Google Drive** (`/admin/playlists/process`):
   - Form input: Judul Video, Sumber Video (link Google Drive mentah **atau** upload file lokal), Target Wilayah/Kategori/Dealer, dan Urutan.
   - Proses berat dijalankan **background** via CakePHP Console Command `bin/cake.php video:process <job_id>` (`exec('... > /dev/null 2>&1 &')`, log di `logs/video_jobs.log`) dan status disimpan di tabel `video_jobs` (`queued`, `downloading`, `compressing`, `uploading`, `done`, `failed` + progress & pesan) sehingga tidak terkena timeout HTTP/Nginx.
-  - Alur job: unduh sumber ke `tmp/videos/` → kompres FFmpeg (`-vcodec libx264 -crf 24 -preset veryfast -vf "scale='min(1920,iw)':-2" -movflags +faststart -acodec aac -b:a 128k`) → upload `output.mp4` ke folder Shared Drive tujuan secara **resumable** (chunk 4 MB, aman untuk file besar) → set permission `anyone` / `reader` → otomatis insert ke tabel `playlists` (dengan target admin) → hapus file mentah & hasil kompresi di `tmp/videos/`.
+  - Alur job: unduh sumber ke `tmp/videos/` → kompres FFmpeg (`-vcodec libx264 -crf 24 -preset veryfast -vf "scale='min(1920,iw)':-2" -movflags +faststart -acodec aac -b:a 128k`) → upload `output.mp4` ke folder Drive tujuan (OAuth2 akun Google atau Service Account untuk Shared Drive) secara **resumable** (chunk 4 MB, aman untuk file besar) → set permission `anyone` / `reader` → otomatis insert ke tabel `playlists` (dengan target admin) → hapus file mentah & hasil kompresi di `tmp/videos/`.
   - Tabel riwayat & status proses auto-refresh tiap 3 detik via `GET /admin/playlists/jobs` hingga semua job selesai (`done`/`failed`).
 - **Perangkat Dealer** (`/admin/dealers`, `/admin/dealers/edit/{id}`): cari & filter wilayah; ubah nama wilayah, kategori, tipe TV, `os_type` (`vidaa_web`/`android_tv`/`legacy_tv`), `orientasi_layar` (`0`/`90`/`270`), regenerate `api_token`.
-- **Pengaturan** (`/admin/settings`): `gdrive_api_key`, `gdrive_upload_folder_id` (ID folder Drive tujuan upload), dan status file `config/google-service-account.json` (Service Account + email untuk share folder). Disarankan API key diisi untuk file > 100 MB. File Drive harus di-share *Anyone with the link*.
+- **Pengaturan** (`/admin/settings`): `gdrive_api_key`, `gdrive_upload_folder_id` (ID folder Drive tujuan upload), dan status kredensial Google Drive (OAuth2 akun Google / Service Account + email). Disarankan API key diisi untuk file > 100 MB. File Drive harus di-share *Anyone with the link*.
 
 ---
 
@@ -302,8 +309,8 @@ Untuk Android: `cd clients/android-tv && npx cap sync android`.
 
 ## 11. Keamanan & Checklist Sebelum Produksi
 
-- [ ] `config/app_local.php`, `config/.env`, `config/seed/dealers.csv`, `config/google-service-account.json`, `*.keystore` tidak pernah di-commit (sudah di `.gitignore`).
-- [ ] Kredensial Google Service Account disimpan hanya di server (`config/google-service-account.json`) dengan izin file ketat (mis. `chmod 600`), tidak dibagikan lewat chat/commit. Share folder tujuan hanya ke email Service Account (Editor).
+- [ ] `config/app_local.php`, `config/.env`, `config/seed/dealers.csv`, `config/google-service-account.json`, `config/google-oauth-client.json`, `config/google-oauth-token.json`, `*.keystore` tidak pernah di-commit (sudah di `.gitignore`).
+- [ ] Kredensial Google (Service Account / OAuth client / token) disimpan hanya di server (`config/`) dengan izin file ketat (mis. `chmod 600`), tidak dibagikan lewat chat/commit.
 - [ ] `SECURITY_SALT` diisi string acak unik, `DEBUG=false`.
 - [ ] Password DB dan password admin diganti dari nilai placeholder; password admin sebaiknya diubah lewat seed/env sebelum deploy.
 - [ ] HTTPS aktif (wajib untuk Cache API & keamanan token); `allowMixedContent`/`usesCleartextTraffic` dimatikan bila hanya HTTPS.

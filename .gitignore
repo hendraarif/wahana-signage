@@ -7,6 +7,8 @@
 /config/seed/dealers.csv
 /config/bootstrap.local.php
 /config/google-service-account.json
+/config/google-oauth-client.json
+/config/google-oauth-token.json
 
 # Keystore / signing Android
 *.keystore

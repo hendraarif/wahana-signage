@@ -49,19 +49,23 @@ $oldDealerId = (int)($old['target_dealer_id'] ?? 0);
     <dt>Folder Drive tujuan</dt>
     <dd>
       <span class="mono"><?= h($folderId) ?></span> <a href="/admin/settings" class="small">(ubah di Pengaturan)</a>
-      <div class="small muted">Gunakan folder di <strong>Shared Drive</strong> (Google Workspace) yang sudah dibagikan ke Service Account sebagai Content manager/Manager, karena Service Account tidak memiliki kuota My Drive.</div>
+      <div class="small muted">Akun Gmail/Google One memakai <strong>OAuth2 akun Google</strong> ke folder My Drive; Service Account hanya untuk folder <strong>Shared Drive</strong> (Google Workspace).</div>
     </dd>
-    <dt>Service Account</dt>
+    <dt>Kredensial Google Drive</dt>
     <dd>
-      <?php if ($saStatus['exists'] && $saStatus['valid_json']): ?>
-        <span class="badge badge-ok">Terpasang</span>
+      <?php if ($saStatus['mode'] === 'oauth'): ?>
+        <span class="badge badge-ok">OAuth2 Akun Google</span>
+        <span class="mono small"><?= h($saStatus['email'] !== '' ? $saStatus['email'] : 'Akun Google terhubung') ?></span>
+      <?php elseif ($saStatus['mode'] === 'service_account'): ?>
+        <span class="badge badge-warn">Service Account</span>
         <span class="mono small"><?= h($saStatus['email']) ?></span>
-      <?php elseif ($saStatus['exists']): ?>
-        <span class="badge badge-warn">JSON tidak valid</span>
-        <span class="small muted">Periksa isi <code>config/google-service-account.json</code>.</span>
+        <div class="small muted">Service Account tidak punya kuota My Drive; gunakan folder Shared Drive atau beralih ke OAuth2 di menu Pengaturan.</div>
+      <?php elseif ($saStatus['mode'] === 'oauth_pending'): ?>
+        <span class="badge badge-warn">OAuth belum diotorisasi</span>
+        <div class="small muted">Jalankan <code>php bin/cake.php google:authorize</code> di server untuk menyelesaikan otorisasi.</div>
       <?php else: ?>
         <span class="badge badge-err">Belum ada</span>
-        <span class="small muted">Letakkan file JSON Service Account di <code>config/google-service-account.json</code> agar proses download/upload Drive berjalan.</span>
+        <span class="small muted">Atur OAuth2 atau Service Account sesuai petunjuk di menu <a href="/admin/settings">Pengaturan</a>.</span>
       <?php endif; ?>
     </dd>
     <dt>FFmpeg</dt>
