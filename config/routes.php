@@ -10,6 +10,10 @@ return function (RouteBuilder $routes): void {
         $builder->connect('/', ['controller' => 'Pages', 'action' => 'display', 'home']);
         $builder->connect('/player', ['controller' => 'Pages', 'action' => 'player']);
         $builder->connect('/player/', ['controller' => 'Pages', 'action' => 'player']);
+        $builder->connect('/privacy-policy', ['controller' => 'Pages', 'action' => 'privacyPolicy']);
+        $builder->connect('/privacy-policy/', ['controller' => 'Pages', 'action' => 'privacyPolicy']);
+        $builder->connect('/term_of_service', ['controller' => 'Pages', 'action' => 'termOfService']);
+        $builder->connect('/term_of_service/', ['controller' => 'Pages', 'action' => 'termOfService']);
         $builder->redirect('/clients/web-vidaa', '/player', ['status' => 302]);
         $builder->redirect('/admin', '/admin/dashboard', ['status' => 302]);
         $builder->redirect('/admin/', '/admin/dashboard', ['status' => 302]);

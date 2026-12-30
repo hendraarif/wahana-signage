@@ -23,4 +23,14 @@ class PagesController extends AppController
 
         return $this->redirect($target, 302);
     }
+
+    public function privacyPolicy(): void
+    {
+        $this->viewBuilder()->setLayout('public')->setTemplate('privacy_policy');
+    }
+
+    public function termOfService(): void
+    {
+        $this->viewBuilder()->setLayout('public')->setTemplate('term_of_service');
+    }
 }
