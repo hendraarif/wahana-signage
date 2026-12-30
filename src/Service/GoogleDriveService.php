@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Service;
 
 use Google\Client as GoogleClient;
+use Google\Http\MediaFileUpload;
 use Google\Service\Drive;
 use Google\Service\Drive\DriveFile;
 use Google\Service\Drive\Permission;
@@ -58,14 +59,22 @@ class GoogleDriveService
         ];
     }
 
-    private function drive(): Drive
+    private function client(): GoogleClient
     {
-        if ($this->drive === null) {
+        if ($this->client === null) {
             $client = new GoogleClient();
             $client->setAuthConfig($this->serviceAccountPath);
             $client->addScope(Drive::DRIVE);
             $this->client = $client;
-            $this->drive = new Drive($client);
+        }
+
+        return $this->client;
+    }
+
+    private function drive(): Drive
+    {
+        if ($this->drive === null) {
+            $this->drive = new Drive($this->client());
         }
 
         return $this->drive;
@@ -108,7 +117,8 @@ class GoogleDriveService
     }
 
     /**
-     * Upload file lokal ke folder Drive tujuan lalu set izin anyone/reader.
+     * Upload file lokal ke folder Drive tujuan secara resumable (chunk 4 MB),
+     * lalu set izin anyone/reader.
      *
      * @return array{id: string, url: string}
      */
@@ -119,23 +129,44 @@ class GoogleDriveService
             throw new RuntimeException('File hasil kompresi tidak ditemukan atau kosong: ' . $localPath);
         }
         $folderId = trim($folderId) !== '' ? trim($folderId) : self::DEFAULT_FOLDER_ID;
-        $content = file_get_contents($localPath);
-        if ($content === false) {
-            throw new RuntimeException('Gagal membaca file hasil kompresi.');
-        }
 
+        $client = $this->client();
+        $drive = $this->drive();
         $file = new DriveFile();
         $file->setName($name);
         $file->setParents([$folderId]);
-        $created = $this->drive()->files->create($file, [
-            'data' => $content,
-            'mimeType' => 'video/mp4',
-            'uploadType' => 'media',
-            'fields' => 'id,name,webViewLink',
-        ]);
-        unset($content);
 
-        $fileId = (string)$created->getId();
+        $handle = @fopen($localPath, 'rb');
+        if ($handle === false) {
+            throw new RuntimeException('Gagal membaca file hasil kompresi.');
+        }
+
+        $chunkSize = 4 * 1024 * 1024;
+        $status = false;
+        $client->setDefer(true);
+        try {
+            $request = $drive->files->create($file, ['fields' => 'id,name,webViewLink']);
+            $media = new MediaFileUpload($client, $request, 'video/mp4', null, true, $chunkSize);
+            $media->setFileSize($size);
+            while (!$status && !feof($handle)) {
+                $chunk = fread($handle, $chunkSize);
+                if ($chunk === false) {
+                    throw new RuntimeException('Gagal membaca chunk file hasil kompresi.');
+                }
+                if ($chunk === '') {
+                    break;
+                }
+                $status = $media->nextChunk($chunk);
+            }
+        } finally {
+            fclose($handle);
+            $client->setDefer(false);
+        }
+
+        if (!$status instanceof DriveFile) {
+            throw new RuntimeException('Upload resumable ke Google Drive tidak selesai.');
+        }
+        $fileId = (string)$status->getId();
         if ($fileId === '') {
             throw new RuntimeException('Upload ke Google Drive tidak mengembalikan file ID.');
         }
@@ -146,7 +177,7 @@ class GoogleDriveService
         ]);
         $this->drive()->permissions->create($fileId, $permission);
 
-        $url = (string)$created->getWebViewLink();
+        $url = (string)$status->getWebViewLink();
         if ($url === '') {
             $url = 'https://drive.google.com/file/d/' . $fileId . '/view?usp=sharing';
         }
