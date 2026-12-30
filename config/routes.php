@@ -7,7 +7,7 @@ return function (RouteBuilder $routes): void {
     $routes->setRouteClass(DashedRoute::class);
 
     $routes->scope('/', function (RouteBuilder $builder): void {
-        $builder->connect('/', ['controller' => 'Pages', 'action' => 'display', 'home']);
+        $builder->connect('/', ['controller' => 'Pages', 'action' => 'home']);
         $builder->connect('/player', ['controller' => 'Pages', 'action' => 'player']);
         $builder->connect('/player/', ['controller' => 'Pages', 'action' => 'player']);
         $builder->connect('/privacy-policy', ['controller' => 'Pages', 'action' => 'privacyPolicy']);

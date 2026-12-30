@@ -12,6 +12,11 @@ class PagesController extends AppController
         return $this->redirect('/admin');
     }
 
+    public function home(): void
+    {
+        $this->viewBuilder()->setLayout('public')->setTemplate('home');
+    }
+
     /**
      * /player → /player/index.html sambil mempertahankan query string (?token=...)
      * agar URL auto-login https://promosi-dev.wahanaartha.com/player?token=... bekerja.
