@@ -205,8 +205,10 @@ Sumber di `clients/web-vidaa/` (ES5-safe, tanpa build tool):
 - **Token permanen**: disimpan di `localStorage` + cookie 10 tahun (`max-age=315360000`) + IndexedDB (`signage_kv`). Mendukung `?token=...` untuk auto-login (token dihapus dari URL). Bila token direset admin (401), player kembali ke form kode dealer.
 - **Orientasi layar**: `orientasi_layar` 90/270 → CSS transform full-viewport (`#stage.rot-90` / `.rot-270`).
 - **Heartbeat** tiap 45 detik, **sync** tiap 5 menit; perubahan `playlist_version` dari heartbeat memicu sync langsung.
-- **Cache video**: unduh via XHR blob → Cache API (bila tersedia di secure context) atau IndexedDB (`signage_media`). Kuota dicek dengan `navigator.storage.estimate()` (sisakan 10%). Bila kuota penuh/gagal → fallback streaming `<video>` via `proxy_url` → `stream_url` → `fallback_url`.
-- **Background update**: video baru diunduh di latar sambil video lama tetap diputar; setelah selesai (100%) playlist diganti dan video lama dibersihkan dari cache.
+- **Instant Streaming First**: begitu playlist diterima, `<video preload="auto">` langsung diarahkan ke `stream_url` (Google Drive API v3 direct) → `proxy_url` → `fallback_url` dan langsung `play()` untuk progressive streaming, tanpa layar tunggu unduhan 100%. Cache lokal (bila video sudah pernah tersimpan) tetap dipakai lebih dulu.
+- **Cache video aman memori**: pada browser TV/web non-native, unduhan blob XHR ke Cache API/IndexedDB dilewati (streaming langsung) dan blob di atas 100 MB ditolak (`maxBlobBytes`) agar RAM TV tidak penuh. Kuota tetap dicek dengan `navigator.storage.estimate()`.
+- **Background download native (Capacitor)**: video diunduh ke `Filesystem` di latar belakang tanpa memblokir tayangan streaming; setelah unduhan item aktif selesai 100%, playback dialihkan ke file lokal.
+- **Update playlist instan**: playlist baru langsung diputar (streaming) saat sync; pembersihan cache/file lama berjalan otomatis.
 - Dua elemen `<video>` (A/B) untuk pergantian tanpa kedip; autoplay bersuara dicoba dulu, fallback mute.
 - Fallback offline: payload playlist terakhir disimpan lokal dan diputar bila server tak terjangkau.
 - `manifest.json` (`display: fullscreen`) + `sw.js` cache app shell agar bisa di-pin / Add to Home Screen di TV.

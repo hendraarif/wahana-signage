@@ -154,7 +154,7 @@
     });
   }
 
-  function xhrDownload(url, onProgress, cb) {
+  function xhrDownload(url, onProgress, cb, maxBytes) {
     var xhr = new XMLHttpRequest();
     var finished = false;
     var abortReason = 'aborted';
@@ -169,6 +169,13 @@
       xhr.timeout = 0;
     } catch (e) { done('network'); return; }
     xhr.onprogress = function (ev) {
+      /* Lindungi RAM TV: batalkan bila ukuran file melewati batas (default 100 MB). */
+      if (maxBytes > 0 && ev.lengthComputable && ev.total > maxBytes) {
+        abortReason = 'too_large';
+        try { xhr.abort(); } catch (e) {}
+        done('too_large');
+        return;
+      }
       if (!onProgress) return;
       var total = ev.lengthComputable ? ev.total : 0;
       /* onProgress boleh return false untuk membatalkan (mis. kuota penuh) */
@@ -182,6 +189,7 @@
       if (xhr.status >= 200 && xhr.status < 300) {
         var blob = xhr.response;
         if (!blob || !blob.size) { done('network'); return; }
+        if (maxBytes > 0 && blob.size > maxBytes) { done('too_large'); return; }
         done(null, blob);
       } else {
         done('http_' + xhr.status);
@@ -194,6 +202,9 @@
   }
 
   var Store = {
+    /* Batas ukuran blob XHR yang boleh diunduh ke Cache API/IndexedDB (default 100 MB). */
+    maxBlobBytes: 100 * 1024 * 1024,
+
     hasCacheApi: hasCacheApi,
 
     has: function (key, cb) { cacheHas(String(key), cb); },
@@ -222,6 +233,8 @@
       var list = [];
       for (var i = 0; i < urls.length; i++) { if (urls[i]) list.push(urls[i]); }
       if (!list.length) { cb('no_url'); return; }
+      var maxBytes = parseInt(Store.maxBlobBytes, 10) || 0;
+      if (maxBytes <= 0) maxBytes = 100 * 1024 * 1024;
       var idx = 0;
       var settled = false;
       function finish(err, info) {
@@ -246,15 +259,17 @@
             if (settled) return;
             if (err) {
               if (err === 'quota') { finish('quota'); return; }
+              if (err === 'too_large') { finish('too_large'); return; }
               tryNext(err);
               return;
             }
+            if (blob.size > maxBytes) { finish('too_large'); return; }
             if (limit > 0 && blob.size > limit) { finish('quota'); return; }
             Store.saveBlob(key, blob, function (saveErr) {
               if (saveErr) { finish(saveErr); return; }
               finish(null, { fromCache: true, size: blob.size });
             });
-          });
+          }, maxBytes);
         });
       }
       tryNext(null);

@@ -1,6 +1,8 @@
 /* Wahana Signage Player — ES5-safe untuk Hisense VIDAA / TV lama / Android WebView.
    Fitur: auto-login token permanen, orientasi via CSS transform,
-   heartbeat 45 dtk, sync 5 mnt, cache video lokal + background update + fallback streaming. */
+   heartbeat 45 dtk, sync 5 mnt, Instant Streaming First (progressive streaming
+   langsung dari stream_url), cache lokal dipakai bila sudah ada, background
+   download non-blocking ke Filesystem untuk native Capacitor. */
 (function (window, document) {
   'use strict';
 
@@ -9,6 +11,8 @@
   var SYNC_MS = CFG.syncIntervalMs || 300000;
   var HB_MS = CFG.heartbeatIntervalMs || 45000;
   var DEBUG = !!CFG.debug;
+  /* Batas aman blob XHR (Cache API/IndexedDB) agar RAM TV tidak penuh. */
+  var MAX_BLOB_BYTES = (CFG.maxBlobBytes && CFG.maxBlobBytes > 0) ? CFG.maxBlobBytes : 100 * 1024 * 1024;
 
   function $(id) { return document.getElementById(id); }
   function log() {
@@ -291,16 +295,16 @@
   function nativeGetPlayUrl(item, cb) {
     var fs = fsPlugin();
     var fallback = buildSources(item)[0] || '';
-    if (!fs) { cb(fallback, false); return; }
+    if (!fs) { cb(fallback, false, false); return; }
     try {
       fs.getUri({ directory: 'DATA', path: nativePath(item) }).then(function (res) {
         var uri = (res && res.uri) ? res.uri : '';
-        if (!uri) { cb(fallback, false); return; }
+        if (!uri) { cb(fallback, false, false); return; }
         var webUri = uri;
         try { if (window.Capacitor.convertFileSrc) webUri = window.Capacitor.convertFileSrc(uri); } catch (e) {}
-        cb(webUri, false);
-      }, function () { cb(fallback, false); });
-    } catch (e) { cb(fallback, false); }
+        cb(webUri, false, true);
+      }, function () { cb(fallback, false, false); });
+    } catch (e) { cb(fallback, false, false); }
   }
 
   function nativeDownload(item, onProgress, cb) {
@@ -399,15 +403,30 @@
     SigVideoStore.has(item.gdrive_file_id, cb);
   }
 
-  function canDownload() {
+  function itemSize(item) {
+    if (!item) return 0;
+    var v = parseInt(item.size || item.file_size || item.filesize, 10);
+    return isNaN(v) ? 0 : v;
+  }
+
+  function itemTooLarge(item) {
+    var size = itemSize(item);
+    return size > 0 && size > MAX_BLOB_BYTES;
+  }
+
+  function canDownload(item) {
+    /* Native Capacitor: unduh ke Filesystem (disk), di latar belakang.
+       Non-native (browser TV / web): Instant Streaming First — jangan unduh
+       blob XHR ke Cache API/IndexedDB agar RAM TV tidak penuh. */
     if (isNative) return true;
-    return !S.noCache;
+    return false;
   }
 
   function downloadItem(item, onProgress, cb) {
     if (isNative) { nativeDownload(item, onProgress, cb); return; }
+    if (itemTooLarge(item)) { log('lewati cache blob > batas:', item.gdrive_file_id); cb('too_large'); return; }
     SigVideoStore.download(buildSources(item), item.gdrive_file_id, onProgress, function (err) {
-      if (err === 'quota' || err === 'idb') S.noCache = true;
+      if (err === 'quota' || err === 'idb' || err === 'too_large') S.noCache = true;
       cb(err);
     });
   }
@@ -419,7 +438,8 @@
     try { SigVideoStore.cleanup(keys, function () {}); } catch (e) {}
   }
 
-  /* Unduh item yang belum tersedia secara berurutan. onDone(cancelled). */
+  /* Unduh item yang belum tersedia secara berurutan. onDone(cancelled).
+     Non-blocking: tetap di latar, tayangan streaming tidak menunggu unduhan. */
   function downloadMissing(list, label, onDone) {
     var run = ++S.dlRun;
     var i = 0;
@@ -431,19 +451,43 @@
       if (!item || !item.gdrive_file_id) { step(); return; }
       itemAvailable(item, function (avail) {
         if (run !== S.dlRun) { onDone(true); return; }
-        if (avail || !canDownload()) { step(); return; }
+        if (avail || !canDownload(item)) { step(); return; }
         updateHud(label + ' (' + i + '/' + list.length + '): ' + (item.judul || 'video'));
         downloadItem(item, function (loaded, total) {
           if (run !== S.dlRun) return;
           var pct = total > 0 ? Math.round(loaded * 100 / total) : 0;
           updateHud(label + ' (' + i + '/' + list.length + '): ' + (item.judul || 'video') + (total > 0 ? ' ' + pct + '%' : ''));
         }, function (err) {
-          log('download gagal:', item.gdrive_file_id, err);
+          if (run !== S.dlRun) return;
+          if (err) log('download gagal:', item.gdrive_file_id, err);
+          if (!err) afterDownloaded(item);
           step();
         });
       });
     }
     step();
+  }
+
+  /* Native: setelah unduhan item aktif selesai 100%, alihkan ke file lokal
+     tanpa menghentikan tayangan streaming yang sedang berjalan. */
+  function afterDownloaded(item) {
+    if (!isNative || !item || !S.activeItem) return;
+    if (String(S.activeItem.gdrive_file_id) !== String(item.gdrive_file_id)) return;
+    if (!S.attempt || S.attempt.isLocal) return;
+    switchActiveToLocal(item);
+  }
+
+  function switchActiveToLocal(item) {
+    var prev = S.attempt;
+    if (!prev || prev.isLocal) return;
+    nativeGetPlayUrl(item, function (url, isObject, isLocal) {
+      if (!isLocal || !url) return;
+      if (S.attempt !== prev) return;
+      var seekTo = 0;
+      try { seekTo = prev.el.currentTime || 0; } catch (e) {}
+      S.sourceIndex = 0;
+      startVideo(url, null, true, seekTo);
+    });
   }
 
   /* ---------------- Playlist & playback ---------------- */
@@ -452,31 +496,17 @@
       showStatus('Belum ada video aktif', 'Layar menunggu playlist dari admin...');
       return;
     }
-    var first = S.playlist[0];
-    itemAvailable(first, function (avail) {
-      if (avail || !canDownload()) {
-        beginPlayback();
-        startBackground(0);
-        return;
-      }
-      showStatus('Mengunduh video 1 / ' + S.playlist.length, first.judul || '', 0);
-      downloadItem(first, function (loaded, total) {
-        var pct = total > 0 ? Math.round(loaded * 100 / total) : 0;
-        setStatusSub('Mengunduh: ' + (first.judul || 'video') + (total > 0 ? ' (' + pct + '%)' : ''), pct);
-      }, function (err) {
-        log('download pertama gagal:', err);
-        setStatusSub('Gagal mengunduh — beralih ke mode streaming...', -1);
-        beginPlayback();
-        startBackground(0);
-      });
-    });
+    /* Instant Streaming First: langsung putar tanpa menunggu unduhan 100%. */
+    beginPlayback();
+    startBackground();
   }
 
-  function startBackground(startIdx) {
-    if (S.playlist.length <= startIdx + 1) { clearHud(); return; }
-    var rest = S.playlist.slice(startIdx + 1);
-    downloadMissing(rest, 'Menyiapkan video', function () {
-      if (!S.pending) clearHud();
+  function startBackground() {
+    if (!S.playlist.length) { clearHud(); return; }
+    /* Native: unduh semua item yang belum ada ke Filesystem di latar belakang.
+       Web/non-native: canDownload() false → langsung selesai (streaming saja). */
+    downloadMissing(S.playlist, 'Menyiapkan video', function () {
+      clearHud();
     });
   }
 
@@ -488,26 +518,22 @@
 
   function applyUpdate(list, ver) {
     if (!ver || ver === S.version) return;
-    if (S.pending && S.pending.version === ver) return;
-    S.pending = { version: ver, playlist: list };
-    downloadMissing(list, 'Update playlist', function (cancelled) {
-      if (cancelled) return;
-      if (!S.pending || S.pending.version !== ver) return;
-      var p = S.pending;
-      S.pending = null;
+    /* Instant Streaming First: playlist baru langsung dipakai & diputar.
+       Unduhan background (native) berjalan di latar tanpa memblokir tayangan. */
+    S.version = ver;
+    S.playlist = list;
+    if (S.nextTimer) { clearTimeout(S.nextTimer); S.nextTimer = null; }
+    S.idx = 0;
+    if (!S.playlist.length) {
+      S.dlRun++;
+      stopActiveVideo();
       clearHud();
-      S.version = p.version;
-      S.playlist = p.playlist;
-      if (S.nextTimer) { clearTimeout(S.nextTimer); S.nextTimer = null; }
-      cleanupMedia();
-      S.idx = 0;
-      if (!S.playlist.length) {
-        stopActiveVideo();
-        showStatus('Belum ada video aktif', 'Layar menunggu playlist dari admin...');
-        return;
-      }
-      playCurrent();
-    });
+      showStatus('Belum ada video aktif', 'Layar menunggu playlist dari admin...');
+      return;
+    }
+    cleanupMedia();
+    playCurrent();
+    startBackground();
   }
 
   function stopActiveVideo() {
@@ -535,10 +561,12 @@
     S.activeItem = item;
     S.sources = buildSources(item);
     S.sourceIndex = 0;
-    resolveSource(item, function (url, isObject) {
+    resolveSource(item, function (url, isObject, isLocal) {
       if (!url) { handleSourceError(); return; }
-      if (!isObject) S.sourceIndex = 1;
-      startVideo(url, isObject ? url : null);
+      /* Jika sumber diambil dari cache lokal, jangan majukan sourceIndex
+         agar fallback berikutnya tetap stream_url. */
+      if (!isObject && !isLocal) S.sourceIndex = 1;
+      startVideo(url, isObject ? url : null, !!isLocal);
     });
   }
 
@@ -547,25 +575,29 @@
     try {
       SigVideoStore.getBlob(item.gdrive_file_id, function (err, blob) {
         if (blob && window.URL && URL.createObjectURL) {
-          try { cb(URL.createObjectURL(blob), true); return; } catch (e) { log('createObjectURL gagal', e); }
+          try { cb(URL.createObjectURL(blob), true, true); return; } catch (e) { log('createObjectURL gagal', e); }
         }
-        cb(buildSources(item)[0] || '', false);
+        cb(buildSources(item)[0] || '', false, false);
       });
-    } catch (e) { cb(buildSources(item)[0] || '', false); }
+    } catch (e) { cb(buildSources(item)[0] || '', false, false); }
   }
 
-  function startVideo(url, objUrl) {
+  function startVideo(url, objUrl, isLocal, seekTo) {
     if (!url) { handleSourceError(); return; }
     var targetName = S.active === 'A' ? 'B' : 'A';
     var v = vid[targetName];
-    var attempt = { el: v, name: targetName, url: url, objUrl: objUrl || null, played: false, muted: false };
+    var attempt = { el: v, name: targetName, url: url, objUrl: objUrl || null, isLocal: !!isLocal, played: false, muted: false };
     S.attempt = attempt;
 
     try { v.className = 'player-video'; v.pause(); } catch (e) {}
     try {
       v.muted = false;
+      try { v.preload = 'auto'; } catch (e0) {}
       v.src = url;
       if (v.load) v.load();
+      if (seekTo && seekTo > 0.3) {
+        try { v.currentTime = seekTo; } catch (e1) {}
+      }
     } catch (e) {
       handleSourceError();
       return;
@@ -678,7 +710,7 @@
       }
       S.offline = false;
       if (data && data.playlist_version && data.playlist_version !== S.version) {
-        if (!S.pending || S.pending.version !== data.playlist_version) syncNow();
+        syncNow();
       }
       if (data && typeof data.orientasi_layar !== 'undefined') {
         var o = parseInt(data.orientasi_layar, 10) || 0;
@@ -741,6 +773,10 @@
     el.hud = $('hud');
     vid.A = $('videoA');
     vid.B = $('videoB');
+
+    try {
+      if (window.SigVideoStore) window.SigVideoStore.maxBlobBytes = MAX_BLOB_BYTES;
+    } catch (e) {}
 
     bindVideo(vid.A);
     bindVideo(vid.B);
