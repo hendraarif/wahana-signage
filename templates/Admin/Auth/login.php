@@ -1,7 +1,7 @@
 <?php
 $this->assign('title', 'Masuk Admin');
 ?>
-<?= $this->Form->create(null, ['url' => '/admin/login']) ?>
+<?= $this->Form->create(null, ['url' => '/admin/login', 'autocomplete' => 'on', 'id' => 'admin-login-form']) ?>
   <div class="field">
     <label for="username">Username</label>
     <input type="text" name="username" id="username" value="<?= h($username ?? '') ?>" autocomplete="username" autofocus required>
