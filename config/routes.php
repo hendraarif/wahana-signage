@@ -27,6 +27,14 @@ return function (RouteBuilder $routes): void {
         $builder->connect('/dealers', ['controller' => 'Dealers', 'action' => 'index']);
         $builder->connect('/dealers/edit/{id}', ['controller' => 'Dealers', 'action' => 'edit'])
             ->setPatterns(['id' => '\d+'])->setPass(['id']);
+        $builder->connect('/dealers/device/add/{dealerId}', ['controller' => 'Dealers', 'action' => 'addDevice'])
+            ->setPatterns(['dealerId' => '\d+'])->setPass(['dealerId']);
+        $builder->connect('/dealers/device/edit/{id}', ['controller' => 'Dealers', 'action' => 'editDevice'])
+            ->setPatterns(['id' => '\d+'])->setPass(['id']);
+        $builder->connect('/dealers/device/delete/{id}', ['controller' => 'Dealers', 'action' => 'deleteDevice'])
+            ->setPatterns(['id' => '\d+'])->setPass(['id']);
+        $builder->connect('/dealers/device/regenerate-token/{id}', ['controller' => 'Dealers', 'action' => 'regenerateDeviceToken'])
+            ->setPatterns(['id' => '\d+'])->setPass(['id']);
         $builder->connect('/playlists', ['controller' => 'Playlists', 'action' => 'index']);
         $builder->connect('/playlists/process', ['controller' => 'Playlists', 'action' => 'process']);
         $builder->connect('/playlists/jobs', ['controller' => 'Playlists', 'action' => 'jobs']);

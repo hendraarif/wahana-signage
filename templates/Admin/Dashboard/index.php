@@ -19,8 +19,13 @@ foreach ($playlists as $pl) {
 <div class="stats-grid">
   <div class="stat-card">
     <div class="stat-label">Total Dealer</div>
-    <div class="stat-value" id="stat-total"><?= (int)$stats['total'] ?></div>
+    <div class="stat-value" id="stat-dealers"><?= (int)$stats['dealers'] ?></div>
     <div class="stat-sub">terdaftar di sistem</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Total TV</div>
+    <div class="stat-value" id="stat-total"><?= (int)$stats['total'] ?></div>
+    <div class="stat-sub">perangkat di semua dealer</div>
   </div>
   <div class="stat-card stat-online">
     <div class="stat-label">Online · Playing</div>
@@ -56,7 +61,7 @@ foreach ($playlists as $pl) {
 <div class="card help-card">
   <div class="card-title">Panduan pemasangan di TV Hisense VIDAA</div>
   <ol>
-    <li>Buka <strong>Browser</strong> di TV, lalu buka URL auto-login dealer dari tombol <em>Copy Auto-Login URL</em> di tabel bawah (contoh: <code><?= h($baseUrl) ?>/player?token=...</code>).</li>
+    <li>Buka <strong>Browser</strong> di TV, lalu buka URL auto-login <strong>per TV</strong> dari tombol <em>Copy Auto-Login URL</em> di tabel bawah (contoh: <code><?= h($baseUrl) ?>/player?token=...</code>). Gunakan URL yang berbeda untuk setiap TV.</li>
     <li>Halaman player langsung full-screen dan memutar playlist tanpa form login. Token tersimpan permanen di perangkat.</li>
     <li>Pilih menu browser &rarr; <strong>Tambahkan ke Beranda / Pin / Add to Home Screen</strong> agar ikon <em>Wahana Signage</em> muncul di launcher TV.</li>
     <li>Semua pembaruan playlist &amp; orientasi layar diambil otomatis setiap 5 menit (heartbeat 45 detik).</li>
@@ -64,7 +69,7 @@ foreach ($playlists as $pl) {
 </div>
 
 <div class="toolbar">
-  <input type="text" id="filter-q" class="input" placeholder="Cari dealer, kode AHM, wilayah, tipe TV...">
+  <input type="text" id="filter-q" class="input" placeholder="Cari dealer, kode dealer, kode/nama TV, wilayah, tipe TV...">
   <select id="filter-state" class="input">
     <option value="">Semua Status</option>
     <option value="playing">Online · Playing</option>
@@ -81,8 +86,9 @@ foreach ($playlists as $pl) {
     <tr>
       <th>#</th>
       <th>Dealer</th>
+      <th>TV</th>
       <th>Wilayah</th>
-      <th>TV / OS</th>
+      <th>Tipe TV / OS</th>
       <th>Status</th>
       <th>Video Aktif</th>
       <th>Terakhir Aktif</th>
@@ -91,28 +97,32 @@ foreach ($playlists as $pl) {
     </tr>
   </thead>
   <tbody>
-  <?php foreach ($rows as $row): $d = $row['dealer']; $st = $row['status']; ?>
-    <tr data-id="<?= (int)$d->id ?>" data-state="<?= h($st['state']) ?>" data-search="<?= h(strtolower($d->no_urut . ' ' . $d->nama_dealer . ' ' . $d->nama_wilayah . ' ' . $d->kode_dealer_ahm . ' ' . $d->kode_dealer_wms . ' ' . $d->tipe_tv)) ?>">
+  <?php foreach ($rows as $row): $dv = $row['device']; $d = $row['dealer']; $st = $row['status']; ?>
+    <tr data-id="<?= (int)$dv->id ?>" data-state="<?= h($st['state']) ?>" data-search="<?= h(strtolower($d->no_urut . ' ' . $d->nama_dealer . ' ' . $d->nama_wilayah . ' ' . $d->kode_dealer_ahm . ' ' . $d->kode_dealer_wms . ' ' . $d->kategori_jaringan . ' ' . $dv->nama_layar . ' ' . $dv->kode_perangkat . ' ' . $dv->tipe_tv . ' ' . $dv->os_type)) ?>">
       <td class="mono muted"><?= (int)$d->no_urut ?></td>
       <td>
         <div class="dealer-name"><?= h($d->nama_dealer) ?></div>
         <div class="muted small">AHM <?= h($d->kode_dealer_ahm) ?> · WMS <?= h($d->kode_dealer_wms) ?> · <?= h($d->kategori_jaringan) ?></div>
       </td>
+      <td>
+        <div><strong><?= h($dv->nama_layar) ?></strong></div>
+        <div class="muted small mono"><?= h($dv->kode_perangkat) ?></div>
+      </td>
       <td><?= h($d->nama_wilayah) ?></td>
       <td>
-        <div><?= h($d->tipe_tv ?: '—') ?></div>
-        <div class="muted small"><?= h($d->os_type) ?></div>
+        <div><?= h($dv->tipe_tv ?: '—') ?></div>
+        <div class="muted small"><?= h($dv->os_type) ?></div>
       </td>
       <td><span class="badge badge-<?= $stateClass[$st['state']] ?? 'off' ?> js-state" data-role="badge"><?= h($st['label']) ?></span></td>
-      <td class="js-video"><?= h($d->current_video ?: '—') ?></td>
+      <td class="js-video"><?= h($dv->current_video ?: '—') ?></td>
       <td class="js-heartbeat">
         <div><?= h($st['relative']) ?></div>
         <div class="muted small"><?= h($st['heartbeat_at'] ?: '—') ?></div>
       </td>
-      <td><?= (int)$d->orientasi_layar ?>°</td>
+      <td><?= (int)$dv->orientasi_layar ?>°</td>
       <td class="actions">
-        <button type="button" class="btn btn-sm btn-outline copy-btn" data-copy="<?= h($baseUrl . '/player?token=' . $d->api_token) ?>" data-label="Copy Auto-Login URL">Copy Auto-Login URL</button>
-        <a class="btn btn-sm btn-ghost" href="/admin/dealers/edit/<?= (int)$d->id ?>">Atur</a>
+        <button type="button" class="btn btn-sm btn-outline copy-btn" data-copy="<?= h($baseUrl . '/player?token=' . $dv->api_token) ?>" data-label="Copy Auto-Login URL">Copy Auto-Login URL</button>
+        <a class="btn btn-sm btn-ghost" href="/admin/dealers/device/edit/<?= (int)$dv->id ?>">Atur</a>
       </td>
     </tr>
   <?php endforeach; ?>
@@ -175,13 +185,15 @@ foreach ($playlists as $pl) {
       var data;
       try { data = JSON.parse(xhr.responseText); } catch (e) { return; }
       if (!data || !data.success) return;
+      setText('stat-dealers', data.stats.dealers);
       setText('stat-total', data.stats.total);
       setText('stat-playing', data.stats.playing);
       setText('stat-offline', data.stats.offline);
       setText('stat-error', data.stats.error);
       setText('last-refresh', data.server_time);
+      var items = data.devices || [];
       var map = {};
-      for (var i = 0; i < data.dealers.length; i++) { map[data.dealers[i].id] = data.dealers[i]; }
+      for (var i = 0; i < items.length; i++) { map[items[i].id] = items[i]; }
       var rows = table.querySelectorAll('tbody tr');
       for (var r = 0; r < rows.length; r++) {
         var tr = rows[r];

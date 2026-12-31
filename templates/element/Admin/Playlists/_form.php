@@ -3,6 +3,7 @@
  * @var \App\View\AppView $this
  * @var \App\Model\Entity\Playlist $playlist
  * @var iterable $dealers
+ * @var iterable $devices
  * @var array $wilayahList
  * @var array $kategoriList
  * @var string $apiKey
@@ -12,6 +13,10 @@ $formUrl = $isEdit ? '/admin/playlists/edit/' . $playlist->id : '/admin/playlist
 $dealerOptions = [];
 foreach ($dealers as $d) {
     $dealerOptions[$d->id] = $d->no_urut . '. ' . $d->nama_dealer . ' — ' . $d->nama_wilayah . ' (' . $d->kode_dealer_ahm . ')';
+}
+$deviceOptions = [];
+foreach ($devices as $dv) {
+    $deviceOptions[$dv->id] = $dv->dealer->nama_dealer . ' — ' . $dv->nama_layar . ' (' . $dv->kode_perangkat . ')';
 }
 $wilayahOptions = [];
 foreach ($wilayahList as $w) {
@@ -54,7 +59,11 @@ foreach ($kategoriList as $k) {
     </div>
     <div class="field">
       <?= $this->Form->control('target_dealer_id', ['label' => 'Target Dealer Spesifik', 'type' => 'select', 'class' => 'input', 'empty' => 'Semua Dealer', 'options' => $dealerOptions]) ?>
-      <div class="hint">Khusus satu dealer. Bila diisi, filter wilayah/kategori juga harus cocok.</div>
+      <div class="hint">Khusus satu dealer (semua TV di dealer tersebut). Bila diisi, filter wilayah/kategori juga harus cocok.</div>
+    </div>
+    <div class="field">
+      <?= $this->Form->control('target_device_id', ['label' => 'Target TV Spesifik', 'type' => 'select', 'class' => 'input', 'empty' => 'Semua TV (mengikuti target dealer/wilayah/kategori)', 'options' => $deviceOptions]) ?>
+      <div class="hint">Paling spesifik: hanya TV ini yang memutar video. Bila dipilih, target dealer otomatis mengikuti dealer TV.</div>
     </div>
   </div>
 

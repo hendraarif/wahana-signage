@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use App\Model\Table\DealersTable;
+use App\Model\Table\DealerDevicesTable;
 use Cake\I18n\DateTime;
 
 class DealerStatus
@@ -26,7 +26,7 @@ class DealerStatus
         }
 
         $seconds = max(0, $now->getTimestamp() - $lastHeartbeat->getTimestamp());
-        $online = $seconds <= DealersTable::HEARTBEAT_THRESHOLD_SECONDS;
+        $online = $seconds <= DealerDevicesTable::HEARTBEAT_THRESHOLD_SECONDS;
 
         if (!$online) {
             $state = 'offline';

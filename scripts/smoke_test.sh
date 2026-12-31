@@ -53,40 +53,45 @@ code=$(curl -s -o "$WORK/dash.html" -w '%{http_code}' -b "$JAR" -c "$JAR" "$BASE
 check "GET /admin/dashboard" "$code" "200"
 contains "Dashboard berisi tabel monitor" "$(cat "$WORK/dash.html")" "data-state"
 contains "Dashboard punya tombol copy URL" "$(cat "$WORK/dash.html")" "copy-btn"
-contains "Dashboard menampilkan panel total dealer" "$(cat "$WORK/dash.html")" "stat-total"
+contains "Dashboard menampilkan total dealer" "$(cat "$WORK/dash.html")" "stat-dealers"
+contains "Dashboard menampilkan total TV" "$(cat "$WORK/dash.html")" "stat-total"
 
 # --- Status JSON
 status=$(curl -s -b "$JAR" "$BASE/admin/dashboard/status")
-echo "$status" | php -r '$d=json_decode(stream_get_contents(STDIN),true); if(!is_array($d)) exit(1); exit(($d["success"]??false) && count($d["dealers"]??[])>0 ? 0 : 1);' \
-  && ok "GET /admin/dashboard/status JSON valid & dealers > 0" || bad "GET /admin/dashboard/status JSON invalid"
+echo "$status" | php -r '$d=json_decode(stream_get_contents(STDIN),true); if(!is_array($d)) exit(1); exit(($d["success"]??false) && count($d["devices"]??[])>0 && ($d["stats"]["dealers"]??0)>0 ? 0 : 1);' \
+  && ok "GET /admin/dashboard/status JSON valid & devices > 0" || bad "GET /admin/dashboard/status JSON invalid"
 
 # --- Dealers list & edit page
 code=$(curl -s -o "$WORK/dealers.html" -w '%{http_code}' -b "$JAR" "$BASE/admin/dealers?q=$TEST_KODE")
 check "GET /admin/dealers?q=$TEST_KODE" "$code" "200"
-contains "Dealers list memuat dealer uji" "$(cat "$WORK/dealers.html")" "$TEST_DEALER_NAME"
+contains "Dealers list memuat $TEST_DEALER_NAME" "$(cat "$WORK/dealers.html")" "$TEST_DEALER_NAME"
 dealer_id=$(echo "$(cat "$WORK/dealers.html")" | grep -o '/admin/dealers/edit/[0-9]*' | head -1 | sed 's#.*/##')
 if [ -n "$dealer_id" ]; then ok "Dealer id ditemukan ($dealer_id)"; else bad "Dealer id tidak ditemukan"; fi
 
 code=$(curl -s -o "$WORK/dealer_edit.html" -w '%{http_code}' -b "$JAR" "$BASE/admin/dealers/edit/$dealer_id")
 check "GET /admin/dealers/edit/$dealer_id" "$code" "200"
 contains "Edit dealer berisi auto-login URL" "$(cat "$WORK/dealer_edit.html")" "/player?token="
+contains "Edit dealer berisi form tambah TV" "$(cat "$WORK/dealer_edit.html")" "Tambah TV"
+device_id=$(grep -o '/admin/dealers/device/edit/[0-9]*' "$WORK/dealer_edit.html" | head -1 | sed 's#.*/##')
+if [ -n "$device_id" ]; then ok "Device id ditemukan ($device_id)"; else bad "Device id tidak ditemukan"; fi
 
-# --- Update orientation 90 lalu kembalikan ke 0
-csrf=$(extract_csrf "$(cat "$WORK/dealer_edit.html")")
-code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST "$BASE/admin/dealers/edit/$dealer_id" \
-  --data-urlencode "_csrfToken=$csrf" --data-urlencode "nama_dealer=$TEST_DEALER_NAME" --data-urlencode "nama_wilayah=$TEST_WILAYAH" \
-  --data-urlencode "kategori_jaringan=Dealer" --data-urlencode "tipe_tv=Hisense 43A4200G" \
+# --- Update orientation 90 pada TV lalu kembalikan ke 0
+code=$(curl -s -o "$WORK/device_edit.html" -w '%{http_code}' -b "$JAR" "$BASE/admin/dealers/device/edit/$device_id")
+check "GET /admin/dealers/device/edit/$device_id" "$code" "200"
+contains "Edit TV berisi auto-login URL" "$(cat "$WORK/device_edit.html")" "/player?token="
+csrf=$(extract_csrf "$(cat "$WORK/device_edit.html")")
+code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST "$BASE/admin/dealers/device/edit/$device_id" \
+  --data-urlencode "_csrfToken=$csrf" --data-urlencode "nama_layar=TV 1" --data-urlencode "tipe_tv=Hisense 43A4200G" \
   --data-urlencode "os_type=vidaa_web" --data-urlencode "orientasi_layar=90")
-check "POST edit dealer orientasi 90" "$code" "302"
-code=$(curl -s -o "$WORK/dealer_edit2.html" -w '%{http_code}' -b "$JAR" "$BASE/admin/dealers/edit/$dealer_id")
-contains "Orientasi tersimpan 90" "$(cat "$WORK/dealer_edit2.html")" 'value="90" selected'
+check "POST edit TV orientasi 90" "$code" "302"
+code=$(curl -s -o "$WORK/device_edit2.html" -w '%{http_code}' -b "$JAR" "$BASE/admin/dealers/device/edit/$device_id")
+contains "Orientasi TV tersimpan 90" "$(cat "$WORK/device_edit2.html")" 'value="90" selected'
 # kembalikan ke 0
-csrf=$(extract_csrf "$(cat "$WORK/dealer_edit2.html")")
-curl -s -o /dev/null -b "$JAR" -c "$JAR" -X POST "$BASE/admin/dealers/edit/$dealer_id" \
-  --data-urlencode "_csrfToken=$csrf" --data-urlencode "nama_dealer=$TEST_DEALER_NAME" --data-urlencode "nama_wilayah=$TEST_WILAYAH" \
-  --data-urlencode "kategori_jaringan=Dealer" --data-urlencode "tipe_tv=Hisense 43A4200G" \
+csrf=$(extract_csrf "$(cat "$WORK/device_edit2.html")")
+curl -s -o /dev/null -b "$JAR" -c "$JAR" -X POST "$BASE/admin/dealers/device/edit/$device_id" \
+  --data-urlencode "_csrfToken=$csrf" --data-urlencode "nama_layar=TV 1" --data-urlencode "tipe_tv=Hisense 43A4200G" \
   --data-urlencode "os_type=vidaa_web" --data-urlencode "orientasi_layar=0"
-ok "Orientasi dikembalikan ke 0"
+ok "Orientasi TV dikembalikan ke 0"
 
 # --- Playlists: list, add (extract file id), edit, delete
 code=$(curl -s -o "$WORK/pl.html" -w '%{http_code}' -b "$JAR" -c "$JAR" "$BASE/admin/playlists")
@@ -95,7 +100,7 @@ csrf=$(extract_csrf "$(cat "$WORK/pl.html")")
 code=$(curl -s -D "$WORK/pl_add_hdr.txt" -o "$WORK/pl_add.html" -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST "$BASE/admin/playlists/add" \
   --data-urlencode "_csrfToken=$csrf" --data-urlencode "judul=Video Promo Test" --data-urlencode "urutan=1" \
   --data-urlencode "gdrive_original_url=https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUvWxYzTest/view?usp=sharing" \
-  --data-urlencode "target_wilayah=" --data-urlencode "target_kategori=" --data-urlencode "target_dealer_id=" --data-urlencode "is_active=1")
+  --data-urlencode "target_wilayah=" --data-urlencode "target_kategori=" --data-urlencode "target_dealer_id=" --data-urlencode "target_device_id=" --data-urlencode "is_active=1")
 check "POST /admin/playlists/add (link Google Drive valid)" "$code" "302"
 
 # add link invalid harus gagal (200 + error). Token CSRF dari sesi yang sama tetap berlaku.
@@ -108,12 +113,14 @@ code=$(curl -s -o "$WORK/pl2.html" -w '%{http_code}' -b "$JAR" "$BASE/admin/play
 contains "Playlist test muncul + file id terekstrak" "$(cat "$WORK/pl2.html")" "1AbCdEfGhIjKlMnOpQrStUvWxYzTest"
 contains "Stream URL API v3/fallback terbentuk" "$(cat "$WORK/pl2.html")" "1AbCdEfGhIjKlMnOpQrStUvWxYzTest"
 
-# --- Settings
+# --- Settings (simpan nilai asli lalu kembalikan setelah tes)
 code=$(curl -s -o "$WORK/set.html" -w '%{http_code}' -b "$JAR" -c "$JAR" "$BASE/admin/settings")
 check "GET /admin/settings" "$code" "200"
+orig_api_key=$(php -r '$h=file_get_contents($argv[1]); echo preg_match("/name=\"gdrive_api_key\"[^>]*value=\"([^\"]*)\"/",$h,$m) ? html_entity_decode($m[1], ENT_QUOTES) : "";' "$WORK/set.html")
+orig_folder=$(php -r '$h=file_get_contents($argv[1]); echo preg_match("/name=\"gdrive_upload_folder_id\"[^>]*value=\"([^\"]*)\"/",$h,$m) ? html_entity_decode($m[1], ENT_QUOTES) : "";' "$WORK/set.html")
 csrf=$(extract_csrf "$(cat "$WORK/set.html")")
 code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST "$BASE/admin/settings" \
-  --data-urlencode "_csrfToken=$csrf" --data-urlencode "gdrive_api_key=AIzaTESTKEY123")
+  --data-urlencode "_csrfToken=$csrf" --data-urlencode "gdrive_api_key=AIzaTESTKEY123" --data-urlencode "gdrive_upload_folder_id=$orig_folder")
 check "POST /admin/settings simpan API key" "$code" "302"
 
 echo "== API =="
@@ -128,11 +135,15 @@ contains "CORS Allow-Origin" "$(echo "$hdr" | tr -d '\r')" "Access-Control-Allow
 resp=$(curl -s -X POST "$BASE/api/login" -H 'Content-Type: application/json' -d "{\"kode_dealer_ahm\":\"$TEST_KODE\"}")
 echo "$resp" > "$WORK/api_login.json"
 TOKEN=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["api_token"] ?? "";' "$WORK/api_login.json")
-DEALER_API_ID=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["dealer"]["id"] ?? "";' "$WORK/api_login.json")
+DEALER_API_ID=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["device"]["id"] ?? "";' "$WORK/api_login.json")
+DEVICE_KODE=$(php -r '$d=json_decode(file_get_contents($argv[1]),true); echo $d["device"]["kode_perangkat"] ?? "";' "$WORK/api_login.json")
 if [ -n "$TOKEN" ]; then ok "POST /api/login by kode_dealer_ahm -> api_token"; else bad "POST /api/login by kode: $(cat "$WORK/api_login.json")"; fi
-php -r '$d=json_decode(file_get_contents($argv[1]),true); exit(($d["success"]??false) && isset($d["orientasi_layar"],$d["os_type"],$d["playlists"]) ? 0 : 1);' "$WORK/api_login.json" \
-  && ok "Payload login berisi orientasi_layar, os_type, playlists" || bad "Payload login tidak lengkap"
-php -r '$d=json_decode(file_get_contents($argv[1]),true); $pl=$d["playlists"][0]??[]; exit(($pl["gdrive_file_id"]??"")==="1AbCdEfGhIjKlMnOpQrStUvWxYzTest" && strpos($pl["stream_url"]??"","AIzaTESTKEY123")!==false && strpos($pl["proxy_url"]??"","/api/stream/")!==false ? 0 : 1);' "$WORK/api_login.json" \
+php -r '$d=json_decode(file_get_contents($argv[1]),true); exit(($d["success"]??false) && isset($d["orientasi_layar"],$d["os_type"],$d["playlists"],$d["device"]["id"],$d["device"]["kode_perangkat"]) ? 0 : 1);' "$WORK/api_login.json" \
+  && ok "Payload login berisi device, orientasi_layar, os_type, playlists" || bad "Payload login tidak lengkap"
+resp=$(curl -s -X POST "$BASE/api/login" -H 'Content-Type: application/json' -d "{\"kode\":\"$DEVICE_KODE\"}")
+echo "$resp" | php -r '$d=json_decode(stream_get_contents(STDIN),true); exit(($d["success"]??false) && ($d["device"]["kode_perangkat"]??"")===$argv[1] && ($d["api_token"]??"")!=="" ? 0 : 1);' "$DEVICE_KODE" \
+  && ok "POST /api/login by Kode TV ($DEVICE_KODE)" || bad "POST /api/login by Kode TV gagal"
+php -r '$d=json_decode(file_get_contents($argv[1]),true); $ok=false; foreach(($d["playlists"]??[]) as $pl){ if(($pl["gdrive_file_id"]??"")==="1AbCdEfGhIjKlMnOpQrStUvWxYzTest" && strpos($pl["stream_url"]??"","AIzaTESTKEY123")!==false && strpos($pl["proxy_url"]??"","/api/stream/")!==false){ $ok=true; } } exit($ok ? 0 : 1);' "$WORK/api_login.json" \
   && ok "Playlist berisi stream_url API v3 (API key) + proxy_url" || bad "Playlist payload salah: $(cat "$WORK/api_login.json" | head -c 400)"
 
 # --- Login by token
@@ -165,8 +176,8 @@ php -r '$d=json_decode(stream_get_contents(STDIN),true); exit(($d["success"]??fa
 
 # --- Dashboard status shows online/playing
 status=$(curl -s -b "$JAR" "$BASE/admin/dashboard/status")
-echo "$status" | php -r '$d=json_decode(stream_get_contents(STDIN),true); $id=$argv[1]; foreach(($d["dealers"]??[]) as $x){ if((string)$x["id"]===(string)$id){ exit($x["online"]===true && $x["state"]==="playing" && $x["current_video"]==="Video Promo Test" ? 0 : 2); } } exit(1);' "$DEALER_API_ID" \
-  && ok "Monitoring: dealer online + playing + current_video terisi" || bad "Monitoring tidak menampilkan status online/playing"
+echo "$status" | php -r '$d=json_decode(stream_get_contents(STDIN),true); $id=$argv[1]; foreach(($d["devices"]??[]) as $x){ if((string)$x["id"]===(string)$id){ exit($x["online"]===true && $x["state"]==="playing" && $x["current_video"]==="Video Promo Test" ? 0 : 2); } } exit(1);' "$DEALER_API_ID" \
+  && ok "Monitoring: TV online + playing + current_video terisi" || bad "Monitoring tidak menampilkan status online/playing"
 
 # --- Stream proxy (Google Drive tidak bisa diakses / file palsu -> harus 502 JSON rapi, bukan 500)
 PL_ID=$(echo "$(cat "$WORK/pl2.html")" | grep -o '/admin/playlists/edit/[0-9]*' | head -1 | sed 's#.*/##')
@@ -185,13 +196,16 @@ else
   bad "URL delete playlist tidak ditemukan"
 fi
 
-# --- Reset API key kosong lagi agar kembali ke fallback default
+# --- Kembalikan API key & folder asli
 code=$(curl -s -o "$WORK/set.html" -w '%{http_code}' -b "$JAR" -c "$JAR" "$BASE/admin/settings")
 csrf=$(extract_csrf "$(cat "$WORK/set.html")")
-curl -s -o /dev/null -b "$JAR" -c "$JAR" -X POST "$BASE/admin/settings" --data-urlencode "_csrfToken=$csrf" --data-urlencode "gdrive_api_key="
-ok "API key direset kosong (mode fallback)"
+code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST "$BASE/admin/settings" \
+  --data-urlencode "_csrfToken=$csrf" --data-urlencode "gdrive_api_key=$orig_api_key" --data-urlencode "gdrive_upload_folder_id=$orig_folder")
+check "POST /admin/settings kembalikan konfigurasi asli" "$code" "302"
 
 # --- Logout
+code=$(curl -s -o "$WORK/set.html" -w '%{http_code}' -b "$JAR" -c "$JAR" "$BASE/admin/settings")
+csrf=$(extract_csrf "$(cat "$WORK/set.html")")
 code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -c "$JAR" -X POST "$BASE/admin/logout" --data-urlencode "_csrfToken=$csrf")
 check "POST /admin/logout" "$code" "302"
 

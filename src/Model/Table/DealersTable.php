@@ -14,10 +14,6 @@ use Cake\Validation\Validator;
  */
 class DealersTable extends Table
 {
-    public const OS_TYPES = ['vidaa_web', 'android_tv', 'legacy_tv'];
-    public const ORIENTATIONS = [0, 90, 270];
-    public const HEARTBEAT_THRESHOLD_SECONDS = 120;
-
     public function initialize(array $config): void
     {
         parent::initialize($config);
@@ -26,6 +22,9 @@ class DealersTable extends Table
         $this->setDisplayField('nama_dealer');
         $this->setPrimaryKey('id');
         $this->addBehavior('Timestamp');
+        $this->hasMany('DealerDevices', [
+            'foreignKey' => 'dealer_id',
+        ]);
     }
 
     public function validationDefault(Validator $validator): Validator
@@ -38,32 +37,9 @@ class DealersTable extends Table
             ->scalar('nama_wilayah')
             ->maxLength('nama_wilayah', 100)
             ->scalar('kategori_jaringan')
-            ->maxLength('kategori_jaringan', 50)
-            ->scalar('tipe_tv')
-            ->maxLength('tipe_tv', 150)
-            ->inList('os_type', self::OS_TYPES)
-            ->inList('orientasi_layar', self::ORIENTATIONS);
+            ->maxLength('kategori_jaringan', 50);
 
         return $validator;
-    }
-
-    public function generateToken(): string
-    {
-        do {
-            $token = bin2hex(random_bytes(16));
-        } while ($this->exists(['api_token' => $token]));
-
-        return $token;
-    }
-
-    public function findByToken(string $token): ?\App\Model\Entity\Dealer
-    {
-        $token = trim($token);
-        if ($token === '') {
-            return null;
-        }
-
-        return $this->find()->where(['api_token' => $token])->first();
     }
 
     public function findByKode(string $kode): ?\App\Model\Entity\Dealer

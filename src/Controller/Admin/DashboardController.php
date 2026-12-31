@@ -12,14 +12,16 @@ class DashboardController extends AdminController
     public function index(): void
     {
         $now = DateTime::now();
-        $dealers = $this->fetchTable('Dealers')->find('forDashboard')->all();
+        $devices = $this->fetchTable('DealerDevices')->find('forDashboard')->all();
+        $totalDealers = $this->fetchTable('Dealers')->find()->count();
 
         $rows = [];
-        $stats = ['total' => 0, 'online' => 0, 'playing' => 0, 'offline' => 0, 'error' => 0];
-        foreach ($dealers as $dealer) {
-            $status = DealerStatus::evaluate($dealer->last_heartbeat, $dealer->status_player, $now);
-            $rows[] = ['dealer' => $dealer, 'status' => $status];
+        $stats = ['dealers' => $totalDealers, 'total' => 0, 'devices' => 0, 'online' => 0, 'playing' => 0, 'offline' => 0, 'error' => 0];
+        foreach ($devices as $device) {
+            $status = DealerStatus::evaluate($device->last_heartbeat, $device->status_player, $now);
+            $rows[] = ['device' => $device, 'dealer' => $device->dealer, 'status' => $status];
             $stats['total']++;
+            $stats['devices']++;
             $stats['online'] += $status['online'] ? 1 : 0;
             $stats['offline'] += $status['online'] ? 0 : 1;
             $stats['playing'] += $status['state'] === 'playing' ? 1 : 0;
@@ -39,25 +41,30 @@ class DashboardController extends AdminController
     public function status()
     {
         $now = DateTime::now();
-        $dealers = $this->fetchTable('Dealers')->find('forDashboard')->all();
-        $stats = ['total' => 0, 'online' => 0, 'playing' => 0, 'offline' => 0, 'error' => 0];
+        $devices = $this->fetchTable('DealerDevices')->find('forDashboard')->all();
+        $totalDealers = $this->fetchTable('Dealers')->find()->count();
+        $stats = ['dealers' => $totalDealers, 'total' => 0, 'devices' => 0, 'online' => 0, 'playing' => 0, 'offline' => 0, 'error' => 0];
         $items = [];
-        foreach ($dealers as $dealer) {
-            $status = DealerStatus::evaluate($dealer->last_heartbeat, $dealer->status_player, $now);
+        foreach ($devices as $device) {
+            $status = DealerStatus::evaluate($device->last_heartbeat, $device->status_player, $now);
             $stats['total']++;
+            $stats['devices']++;
             $stats['online'] += $status['online'] ? 1 : 0;
             $stats['offline'] += $status['online'] ? 0 : 1;
             $stats['playing'] += $status['state'] === 'playing' ? 1 : 0;
             $stats['error'] += $status['state'] === 'error' ? 1 : 0;
             $items[] = [
-                'id' => $dealer->id,
+                'id' => $device->id,
+                'dealer_id' => $device->dealer_id,
+                'nama_layar' => $device->nama_layar,
+                'kode_perangkat' => $device->kode_perangkat,
                 'state' => $status['state'],
                 'online' => $status['online'],
                 'label' => $status['label'],
                 'relative' => $status['relative'],
                 'heartbeat_at' => $status['heartbeat_at'],
                 'seconds_ago' => $status['seconds_ago'],
-                'current_video' => $dealer->current_video,
+                'current_video' => $device->current_video,
             ];
         }
 
@@ -65,7 +72,7 @@ class DashboardController extends AdminController
             'success' => true,
             'server_time' => $now->format('Y-m-d H:i:s'),
             'stats' => $stats,
-            'dealers' => $items,
+            'devices' => $items,
         ];
 
         return $this->response

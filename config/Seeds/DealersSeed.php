@@ -10,6 +10,7 @@ class DealersSeed extends BaseSeed
     public function run(): void
     {
         $dealers = FactoryLocator::get('Table')->get('Dealers');
+        $devices = FactoryLocator::get('Table')->get('DealerDevices');
         $csvPath = Configure::read('App.paths.seed') ?? CONFIG . 'seed' . DS . 'dealers.csv';
         if (!is_file($csvPath)) {
             $example = CONFIG . 'seed' . DS . 'dealers.example.csv';
@@ -39,7 +40,7 @@ class DealersSeed extends BaseSeed
                 $skipped++;
                 continue;
             }
-            $entity = $dealers->newEntity([
+            $dealer = $dealers->newEntity([
                 'no_urut' => (int)$data['no_urut'],
                 'nama_wilayah' => $data['nama_wilayah'],
                 'nama_dealer' => $data['nama_dealer'],
@@ -47,13 +48,21 @@ class DealersSeed extends BaseSeed
                 'kode_dealer_wms' => $data['kode_dealer_wms'],
                 'jenis' => $data['jenis'],
                 'kategori_jaringan' => $data['kategori_jaringan'],
-                'tipe_tv' => $data['tipe_tv'],
-                'os_type' => in_array($data['os_type'], ['vidaa_web', 'android_tv', 'legacy_tv'], true) ? $data['os_type'] : 'vidaa_web',
+            ]);
+            if (!$dealers->save($dealer)) {
+                continue;
+            }
+            $device = $devices->newEntity([
+                'dealer_id' => (int)$dealer->id,
+                'nama_layar' => 'TV 1',
+                'kode_perangkat' => $kode . '-01',
+                'api_token' => $devices->generateToken(),
+                'tipe_tv' => ($data['tipe_tv'] ?? '') !== '' ? $data['tipe_tv'] : null,
+                'os_type' => in_array($data['os_type'] ?? '', ['vidaa_web', 'android_tv', 'legacy_tv'], true) ? $data['os_type'] : 'vidaa_web',
                 'orientasi_layar' => 0,
-                'api_token' => $dealers->generateToken(),
                 'status_player' => 'offline',
             ]);
-            if ($dealers->save($entity)) {
+            if ($devices->save($device)) {
                 $created++;
             }
         }

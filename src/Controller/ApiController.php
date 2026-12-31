@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Model\Entity\Dealer;
+use App\Model\Entity\DealerDevice;
 use App\Model\Entity\Playlist as PlaylistEntity;
 use Cake\Core\Configure;
 use Cake\Event\EventInterface;
@@ -32,34 +32,56 @@ class ApiController extends AppController
 
     /**
      * POST /api/login
-     * Input: kode_dealer_ahm atau token
+     * Input: kode (Kode TV atau Kode Dealer AHM) atau token
      */
     public function login(): Response
     {
         $data = $this->request->getData();
-        $kode = trim((string)($data['kode_dealer_ahm'] ?? ''));
+        $kode = trim((string)($data['kode'] ?? $data['kode_dealer_ahm'] ?? ''));
         $token = trim((string)($data['token'] ?? ''));
-        $dealers = $this->fetchTable('Dealers');
-        $dealer = null;
+        $devices = $this->fetchTable('DealerDevices');
+        $device = null;
 
         if ($kode !== '') {
-            $dealer = $dealers->findByKode($kode);
-            if (!$dealer) {
-                $dealer = $dealers->findByToken($kode);
+            $device = $devices->findByKodePerangkat($kode);
+            if (!$device) {
+                $device = $devices->findByToken($kode);
+            }
+            if (!$device) {
+                $dealer = $this->fetchTable('Dealers')->findByKode($kode);
+                if ($dealer) {
+                    $dealerDevices = $devices->find()
+                        ->contain(['Dealers'])
+                        ->where(['DealerDevices.dealer_id' => $dealer->id])
+                        ->orderBy(['DealerDevices.id' => 'ASC'])
+                        ->all()
+                        ->toList();
+                    if (count($dealerDevices) === 1) {
+                        $device = $dealerDevices[0];
+                    } elseif (count($dealerDevices) > 1) {
+                        $example = $dealerDevices[0]->kode_perangkat ?? '';
+
+                        return $this->json([
+                            'success' => false,
+                            'message' => 'Dealer ' . $dealer->nama_dealer . ' memiliki ' . count($dealerDevices)
+                                . ' TV. Gunakan Kode TV (mis. ' . $example . ') atau URL auto-login TV yang diinginkan.',
+                        ], 409);
+                    }
+                }
             }
         }
-        if (!$dealer && $token !== '') {
-            $dealer = $dealers->findByToken($token);
+        if (!$device && $token !== '') {
+            $device = $devices->findByToken($token);
         }
 
-        if (!$dealer) {
+        if (!$device) {
             return $this->json([
                 'success' => false,
-                'message' => 'Kode dealer atau token tidak ditemukan.',
+                'message' => 'Kode TV/dealer atau token tidak ditemukan.',
             ], 401);
         }
 
-        return $this->json($this->buildPayload($dealer, true));
+        return $this->json($this->buildPayload($device, true));
     }
 
     /**
@@ -67,12 +89,12 @@ class ApiController extends AppController
      */
     public function sync(): Response
     {
-        $dealer = $this->fetchTable('Dealers')->findByToken($this->getRequestToken());
-        if (!$dealer) {
-            return $this->json(['success' => false, 'message' => 'Token tidak valid.'], 401);
+        $device = $this->fetchTable('DealerDevices')->findByToken($this->getRequestToken());
+        if (!$device) {
+            return $this->json(['success' => false, 'message' => 'Token perangkat tidak valid.'], 401);
         }
 
-        return $this->json($this->buildPayload($dealer, false));
+        return $this->json($this->buildPayload($device, false));
     }
 
     /**
@@ -81,10 +103,10 @@ class ApiController extends AppController
      */
     public function heartbeat(): Response
     {
-        $dealers = $this->fetchTable('Dealers');
-        $dealer = $dealers->findByToken($this->getRequestToken());
-        if (!$dealer) {
-            return $this->json(['success' => false, 'message' => 'Token tidak valid.'], 401);
+        $devices = $this->fetchTable('DealerDevices');
+        $device = $devices->findByToken($this->getRequestToken());
+        if (!$device) {
+            return $this->json(['success' => false, 'message' => 'Token perangkat tidak valid.'], 401);
         }
 
         $data = $this->request->getData();
@@ -98,12 +120,12 @@ class ApiController extends AppController
         }
 
         $now = DateTime::now();
-        $dealer->set('last_heartbeat', $now);
-        $dealer->set('status_player', $status);
-        $dealer->set('current_video', $currentVideo !== '' ? $currentVideo : null);
-        $dealers->save($dealer);
+        $device->set('last_heartbeat', $now);
+        $device->set('status_player', $status);
+        $device->set('current_video', $currentVideo !== '' ? $currentVideo : null);
+        $devices->save($device);
 
-        $payload = $this->buildPayload($dealer, false);
+        $payload = $this->buildPayload($device, false);
 
         return $this->json([
             'success' => true,
@@ -120,17 +142,17 @@ class ApiController extends AppController
      */
     public function stream(int $id): Response
     {
-        $dealer = $this->fetchTable('Dealers')->findByToken($this->getRequestToken());
-        if (!$dealer) {
-            return $this->json(['success' => false, 'message' => 'Token tidak valid.'], 401);
+        $device = $this->fetchTable('DealerDevices')->findByToken($this->getRequestToken());
+        if (!$device) {
+            return $this->json(['success' => false, 'message' => 'Token perangkat tidak valid.'], 401);
         }
 
         $playlist = $this->fetchTable('Playlists')
-            ->find('activeForDealer', dealer: $dealer)
+            ->find('activeForDevice', device: $device)
             ->where(['Playlists.id' => $id])
             ->first();
         if (!$playlist) {
-            return $this->json(['success' => false, 'message' => 'Video tidak ditemukan untuk dealer ini.'], 404);
+            return $this->json(['success' => false, 'message' => 'Video tidak ditemukan untuk perangkat ini.'], 404);
         }
 
         $apiKey = $this->fetchTable('Settings')->getValue('gdrive_api_key', '');
@@ -258,14 +280,24 @@ class ApiController extends AppController
         return [$resource, $parsed, $status];
     }
 
-    private function buildPayload(Dealer $dealer, bool $includeToken): array
+    private function buildPayload(DealerDevice $device, bool $includeToken): array
     {
+        $dealer = $device->dealer;
+        if ($dealer === null) {
+            $device = $this->fetchTable('DealerDevices')
+                ->find()
+                ->contain(['Dealers'])
+                ->where(['DealerDevices.id' => $device->id])
+                ->firstOrFail();
+            $dealer = $device->dealer;
+        }
+
         $playlists = $this->fetchTable('Playlists')
-            ->find('activeForDealer', dealer: $dealer)
+            ->find('activeForDevice', device: $device)
             ->all()
             ->toList();
         $apiKey = $this->fetchTable('Settings')->getValue('gdrive_api_key', '');
-        $token = (string)$dealer->api_token;
+        $token = (string)$device->api_token;
         $baseUrl = rtrim((string)Configure::read('App.fullBaseUrl'), '/');
 
         $items = [];
@@ -291,7 +323,7 @@ class ApiController extends AppController
             );
         }
 
-        $versionParts[] = 'o' . (int)$dealer->orientasi_layar . ':' . $dealer->os_type;
+        $versionParts[] = 'o' . (int)$device->orientasi_layar . ':' . $device->os_type . ':' . $device->id;
         sort($versionParts);
 
         $payload = [
@@ -303,10 +335,19 @@ class ApiController extends AppController
                 'nama_dealer' => $dealer->nama_dealer,
                 'nama_wilayah' => $dealer->nama_wilayah,
                 'kategori_jaringan' => $dealer->kategori_jaringan,
-                'tipe_tv' => $dealer->tipe_tv,
+                'tipe_tv' => $device->tipe_tv,
             ],
-            'orientasi_layar' => (int)$dealer->orientasi_layar,
-            'os_type' => $dealer->os_type,
+            'device' => [
+                'id' => $device->id,
+                'dealer_id' => $device->dealer_id,
+                'nama_layar' => $device->nama_layar,
+                'kode_perangkat' => $device->kode_perangkat,
+                'tipe_tv' => $device->tipe_tv,
+                'os_type' => $device->os_type,
+                'orientasi_layar' => (int)$device->orientasi_layar,
+            ],
+            'orientasi_layar' => (int)$device->orientasi_layar,
+            'os_type' => $device->os_type,
             'playlist_version' => sha1(implode('|', $versionParts)),
             'playlists' => $items,
         ];

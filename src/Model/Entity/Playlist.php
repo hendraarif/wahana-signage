@@ -13,11 +13,13 @@ use Cake\ORM\Entity;
  * @property string|null $target_wilayah
  * @property string|null $target_kategori
  * @property int|null $target_dealer_id
+ * @property int|null $target_device_id
  * @property int $urutan
  * @property bool $is_active
  * @property \Cake\I18n\DateTime $created
  * @property \Cake\I18n\DateTime $modified
  * @property \App\Model\Entity\Dealer|null $dealer
+ * @property \App\Model\Entity\DealerDevice|null $target_device
  */
 class Playlist extends Entity
 {

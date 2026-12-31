@@ -14,15 +14,9 @@ use Cake\ORM\Entity;
  * @property string|null $kode_dealer_wms
  * @property string|null $jenis
  * @property string|null $kategori_jaringan
- * @property string|null $tipe_tv
- * @property string $os_type
- * @property int $orientasi_layar
- * @property string $api_token
- * @property \Cake\I18n\DateTime|null $last_heartbeat
- * @property string|null $current_video
- * @property string $status_player
  * @property \Cake\I18n\DateTime $created
  * @property \Cake\I18n\DateTime $modified
+ * @property \App\Model\Entity\DealerDevice[] $dealer_devices
  */
 class Dealer extends Entity
 {

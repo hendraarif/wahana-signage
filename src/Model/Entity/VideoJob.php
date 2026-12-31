@@ -15,6 +15,7 @@ use Cake\ORM\Entity;
  * @property string|null $target_wilayah
  * @property string|null $target_kategori
  * @property int|null $target_dealer_id
+ * @property int|null $target_device_id
  * @property int $urutan
  * @property string $status
  * @property int $progress

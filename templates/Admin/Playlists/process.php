@@ -2,6 +2,7 @@
 /**
  * @var \App\View\AppView $this
  * @var iterable $dealers
+ * @var iterable $devices
  * @var array $wilayahList
  * @var array $kategoriList
  * @var iterable $jobsList
@@ -29,6 +30,7 @@ $oldUrutan = isset($old['urutan']) ? (int)$old['urutan'] : 0;
 $oldWilayah = (string)($old['target_wilayah'] ?? '');
 $oldKategori = (string)($old['target_kategori'] ?? '');
 $oldDealerId = (int)($old['target_dealer_id'] ?? 0);
+$oldDeviceId = (int)($old['target_device_id'] ?? 0);
 ?>
 <style>
 .progress-track { background: #0a1020; border: 1px solid var(--border); border-radius: 999px; height: 9px; width: 110px; overflow: hidden; }
@@ -141,6 +143,18 @@ $oldDealerId = (int)($old['target_dealer_id'] ?? 0);
       </select>
       <div class="hint">Bila diisi, filter wilayah/kategori juga harus cocok (AND).</div>
     </div>
+    <div class="field">
+      <label for="job-device">Target TV Spesifik</label>
+      <select name="target_device_id" id="job-device" class="input">
+        <option value="">Semua TV (mengikuti target dealer/wilayah/kategori)</option>
+        <?php foreach ($devices as $dv): ?>
+          <option value="<?= (int)$dv->id ?>" <?= $oldDeviceId === (int)$dv->id ? 'selected' : '' ?>>
+            <?= h($dv->dealer->nama_dealer . ' — ' . $dv->nama_layar . ' (' . $dv->kode_perangkat . ')') ?>
+          </option>
+        <?php endforeach; ?>
+      </select>
+      <div class="hint">Paling spesifik: bila dipilih, hanya TV ini yang memutar video. Target dealer otomatis mengikuti dealer TV.</div>
+    </div>
   </div>
 
   <div class="form-actions">
@@ -181,6 +195,9 @@ $oldDealerId = (int)($old['target_dealer_id'] ?? 0);
           $targets = [];
           if ($job->dealer) {
               $targets[] = 'Dealer: ' . $job->dealer->nama_dealer;
+          }
+          if ($job->target_device) {
+              $targets[] = 'TV: ' . $job->target_device->nama_layar . ' (' . $job->target_device->kode_perangkat . ')';
           }
           if ($job->target_wilayah) {
               $targets[] = 'Wilayah: ' . $job->target_wilayah;

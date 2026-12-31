@@ -27,6 +27,11 @@ class VideoJobsTable extends Table
             'foreignKey' => 'target_dealer_id',
             'joinType' => 'LEFT',
         ]);
+        $this->belongsTo('TargetDevices', [
+            'className' => 'DealerDevices',
+            'foreignKey' => 'target_device_id',
+            'joinType' => 'LEFT',
+        ]);
     }
 
     public function validationDefault(Validator $validator): Validator

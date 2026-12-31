@@ -158,6 +158,7 @@ class VideoProcessor
                 'target_wilayah' => $job->target_wilayah ?: null,
                 'target_kategori' => $job->target_kategori ?: null,
                 'target_dealer_id' => $job->target_dealer_id ?: null,
+                'target_device_id' => $job->target_device_id ?: null,
                 'urutan' => (int)$job->urutan,
                 'is_active' => true,
             ]);

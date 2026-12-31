@@ -31,6 +31,7 @@
   var S = {
     token: null,
     dealer: null,
+    device: null,
     orientasi: 0,
     osType: 'vidaa_web',
     version: null,
@@ -172,7 +173,7 @@
         return;
       }
       SigStore.clearToken();
-      showLogin('Token perangkat tidak valid. Masukkan Kode Dealer AHM.');
+      showLogin('Token perangkat tidak valid. Masukkan Kode Dealer / Kode TV.');
     });
   }
 
@@ -189,7 +190,7 @@
           scheduleReconnect(token);
         } else {
           SigStore.clearToken();
-          showLogin('Token perangkat tidak valid. Masukkan Kode Dealer AHM.');
+          showLogin('Token perangkat tidak valid. Masukkan Kode Dealer / Kode TV.');
         }
       });
     }, 30000);
@@ -197,10 +198,10 @@
 
   function doLoginFromForm() {
     var kode = (el.kode.value || '').replace(/\s+/g, '');
-    if (!kode) { el.loginMsg.textContent = 'Kode dealer wajib diisi.'; return; }
+    if (!kode) { el.loginMsg.textContent = 'Kode dealer / Kode TV wajib diisi.'; return; }
     el.loginBtn.disabled = true;
     el.loginMsg.textContent = '';
-    api('POST', '/api/login', { kode_dealer_ahm: kode }, null, 20000, function (err, data) {
+    api('POST', '/api/login', { kode: kode, kode_dealer_ahm: kode }, null, 20000, function (err, data) {
       el.loginBtn.disabled = false;
       if (!err && data && data.success) {
         S.token = data.api_token;
@@ -209,7 +210,7 @@
       } else if (err && err.network) {
         el.loginMsg.textContent = 'Tidak dapat terhubung ke server. Periksa koneksi internet TV.';
       } else {
-        el.loginMsg.textContent = (err && err.message) ? err.message : 'Kode dealer tidak ditemukan.';
+        el.loginMsg.textContent = (err && err.message) ? err.message : 'Kode dealer / Kode TV tidak ditemukan.';
       }
     });
   }
@@ -217,6 +218,7 @@
   function onAuth(payload, offline) {
     S.offline = !!offline;
     S.dealer = payload.dealer || S.dealer;
+    S.device = payload.device || S.device;
     S.orientasi = parseInt(payload.orientasi_layar, 10) || 0;
     S.osType = payload.os_type || S.osType;
     applyOrientation();
@@ -252,7 +254,7 @@
     SigStore.clearToken();
     stopActiveVideo();
     clearHud();
-    showLogin('Token perangkat tidak valid lagi. Masukkan ulang Kode Dealer AHM.');
+    showLogin('Token perangkat tidak valid lagi. Masukkan ulang Kode Dealer / Kode TV.');
   }
 
   /* ---------------- Sumber video ---------------- */

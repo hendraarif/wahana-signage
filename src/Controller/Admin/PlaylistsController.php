@@ -15,7 +15,7 @@ class PlaylistsController extends AdminController
     public function index(): void
     {
         $playlists = $this->fetchTable('Playlists')->find()
-            ->contain(['Dealers'])
+            ->contain(['Dealers', 'TargetDevices'])
             ->orderBy(['Playlists.urutan' => 'ASC', 'Playlists.id' => 'ASC'])
             ->all();
         $apiKey = $this->fetchTable('Settings')->getValue('gdrive_api_key');
@@ -50,7 +50,7 @@ class PlaylistsController extends AdminController
             $data = $this->request->getData();
             $data['urutan'] = (int)($data['urutan'] ?? 0);
             $playlist = $playlists->patchEntity($playlist, $data, [
-                'fields' => ['judul', 'gdrive_original_url', 'target_wilayah', 'target_kategori', 'target_dealer_id', 'urutan', 'is_active'],
+                'fields' => ['judul', 'gdrive_original_url', 'target_wilayah', 'target_kategori', 'target_dealer_id', 'target_device_id', 'urutan', 'is_active'],
             ]);
 
             $fileId = PlaylistEntity::extractFileId((string)$playlist->get('gdrive_original_url'));
@@ -73,6 +73,10 @@ class PlaylistsController extends AdminController
         }
 
         $dealers = $this->fetchTable('Dealers')->find('forDashboard')->all();
+        $devices = $this->fetchTable('DealerDevices')->find()
+            ->contain(['Dealers'])
+            ->orderBy(['DealerDevices.dealer_id' => 'ASC', 'DealerDevices.id' => 'ASC'])
+            ->all();
         $wilayahList = $this->fetchTable('Dealers')->find()
             ->select(['nama_wilayah'])->distinct()->orderBy(['nama_wilayah' => 'ASC'])->all()
             ->extract('nama_wilayah')->toList();
@@ -81,7 +85,7 @@ class PlaylistsController extends AdminController
             ->extract('kategori_jaringan')->toList();
         $apiKey = $this->fetchTable('Settings')->getValue('gdrive_api_key');
 
-        $this->set(compact('playlist', 'dealers', 'wilayahList', 'kategoriList', 'apiKey'));
+        $this->set(compact('playlist', 'dealers', 'devices', 'wilayahList', 'kategoriList', 'apiKey'));
         $this->viewBuilder()->setTemplatePath('Admin/Playlists');
         $this->viewBuilder()->setTemplate($playlist->isNew() ? 'add' : 'edit');
 
@@ -103,7 +107,20 @@ class PlaylistsController extends AdminController
             $targetWilayah = trim((string)($data['target_wilayah'] ?? ''));
             $targetKategori = trim((string)($data['target_kategori'] ?? ''));
             $targetDealerId = (int)($data['target_dealer_id'] ?? 0);
+            $targetDeviceId = (int)($data['target_device_id'] ?? 0);
             $errors = [];
+
+            if ($targetDeviceId > 0) {
+                $targetDevice = $this->fetchTable('DealerDevices')->find()
+                    ->where(['DealerDevices.id' => $targetDeviceId])
+                    ->first();
+                if ($targetDevice === null) {
+                    $errors[] = 'Target TV spesifik tidak ditemukan.';
+                    $targetDeviceId = 0;
+                } else {
+                    $targetDealerId = (int)$targetDevice->dealer_id;
+                }
+            }
 
             if ($judul === '') {
                 $errors[] = 'Judul video wajib diisi.';
@@ -181,6 +198,7 @@ class PlaylistsController extends AdminController
                     'target_wilayah' => $targetWilayah !== '' ? $targetWilayah : null,
                     'target_kategori' => $targetKategori !== '' ? $targetKategori : null,
                     'target_dealer_id' => $targetDealerId > 0 ? $targetDealerId : null,
+                    'target_device_id' => $targetDeviceId > 0 ? $targetDeviceId : null,
                     'urutan' => $urutan,
                     'status' => VideoJob::STATUS_QUEUED,
                     'progress' => 0,
@@ -215,6 +233,10 @@ class PlaylistsController extends AdminController
         }
 
         $dealers = $this->fetchTable('Dealers')->find('forDashboard')->all();
+        $devices = $this->fetchTable('DealerDevices')->find()
+            ->contain(['Dealers'])
+            ->orderBy(['DealerDevices.dealer_id' => 'ASC', 'DealerDevices.id' => 'ASC'])
+            ->all();
         $wilayahList = $this->fetchTable('Dealers')->find()
             ->select(['nama_wilayah'])->distinct()->orderBy(['nama_wilayah' => 'ASC'])->all()
             ->extract('nama_wilayah')->toList();
@@ -222,6 +244,7 @@ class PlaylistsController extends AdminController
             ->select(['kategori_jaringan'])->distinct()->orderBy(['kategori_jaringan' => 'ASC'])->all()
             ->extract('kategori_jaringan')->toList();
         $jobsList = $jobs->find()
+            ->contain(['Dealers', 'TargetDevices'])
             ->orderBy(['VideoJobs.id' => 'DESC'])
             ->limit(50)
             ->all();
@@ -234,6 +257,7 @@ class PlaylistsController extends AdminController
 
         $this->set(compact(
             'dealers',
+            'devices',
             'wilayahList',
             'kategoriList',
             'jobsList',
@@ -255,7 +279,7 @@ class PlaylistsController extends AdminController
     {
         $this->request->allowMethod(['get']);
         $jobs = $this->fetchTable('VideoJobs')->find()
-            ->contain(['Dealers'])
+            ->contain(['Dealers', 'TargetDevices'])
             ->orderBy(['VideoJobs.id' => 'DESC'])
             ->limit(50)
             ->all();
@@ -264,6 +288,9 @@ class PlaylistsController extends AdminController
             $targets = [];
             if ($job->dealer) {
                 $targets[] = 'Dealer: ' . $job->dealer->nama_dealer;
+            }
+            if ($job->target_device) {
+                $targets[] = 'TV: ' . $job->target_device->nama_layar . ' (' . $job->target_device->kode_perangkat . ')';
             }
             if ($job->target_wilayah) {
                 $targets[] = 'Wilayah: ' . $job->target_wilayah;

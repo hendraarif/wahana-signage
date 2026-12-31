@@ -42,6 +42,9 @@ $this->assign('title', 'Playlist Google Drive');
       if ($pl->dealer) {
           $targets[] = 'Dealer: ' . $pl->dealer->nama_dealer;
       }
+      if ($pl->target_device) {
+          $targets[] = 'TV: ' . $pl->target_device->nama_layar . ' (' . $pl->target_device->kode_perangkat . ')';
+      }
       if ($pl->target_wilayah) {
           $targets[] = 'Wilayah: ' . $pl->target_wilayah;
       }
